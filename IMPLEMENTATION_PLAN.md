@@ -1,157 +1,185 @@
 # ToDoApp - Implementation Plan
 
 ## 1. Overview
-This plan implements CAP-4: expose an optional Due Date for todo items end-to-end in the existing ToDoApp. Scope covers:
-- UI: add Due Date field to Create/Edit modal, display due date on todo cards.
-- Sorting: add "Sort by Due date" option and ensure due-date sorting behavior.
-- API: accept optional dueDate in YYYY-MM-DD, validate, persist, and sort by dueDate with items missing dueDate placed last.
-- Error handling: show API validation errors for dueDate inline in the todo modal.
+This plan implements CAP-6: add a dedicated "Clear due date" control in the todo Edit modal so users can remove an existing due date with a single action. Scope covers:
+- UI: add a clear control next to/under the Due Date field in the Edit modal; ensure it is not shown (or is disabled) in Create mode.
+- Client behavior: clicking the control clears the date input, updates internal state, and ensures the subsequent Save sends a clear intent to the API.
+- Error handling: clear any existing dueDate inline validation errors when the clear control is used.
+- API: no new API surface is required; reuse existing PUT semantics for clearing dueDate via empty string or null.
 
-No production refactors beyond what is necessary to support dueDate are planned.
+No production refactors beyond what is necessary to support the clear control are planned.
 
 ## 2. Inputs & Traceability
-- Story key: CAP-4
-- Story URL: https://soumyarathi57.atlassian.net/browse/CAP-4
-- Story summary: Expose Due Date in UI for todo items (create/edit, display, sort)
+- Story key: CAP-6
+- Story URL: https://soumyarathi57.atlassian.net/browse/CAP-6
+- Story summary: Add "Clear due date" control in todo edit modal
 
 ## 3. Planned File Edits (real repo paths only)
 - index.html
-  - Add Due Date input to Add/Edit todo modal.
-  - Add inline error container(s) for the todo modal.
-  - Add sort dropdown option for "Due date".
+  - Add a "Clear due date" button/control associated with the due date input within the todo modal.
+  - Ensure the control is only visible/enabled in Edit mode (or hidden/disabled in Create mode).
+  - Ensure existing inline error containers can be reused (no new error UX pattern required).
 - public/script.js
-  - Wire dueDate into modal open/create/edit flows.
-  - Render dueDate on todo cards.
-  - Handle inline API error rendering for todo modal create/edit.
-  - Ensure sort dropdown uses value "dueDate".
+  - Track modal mode (create vs edit) and toggle the clear control visibility/enabled state.
+  - Implement clear handler to reset the due date input and clear due-date field errors.
+  - Ensure PUT payload clears dueDate when user saved after clearing.
 - public/styles.css
-  - Style due date display and inline error message for todo modal.
+  - Style the clear control to match existing modal UI patterns and maintain accessibility (focus, hover).
+  - Optional: spacing/alignment for the due date row with the clear control.
 - todoServer.js
-  - Verify existing dueDate parse/validate/persist logic and sorting behavior match acceptance criteria; adjust only if needed.
-- todos.json
-  - No direct edits; file updates are via API during runtime.
+  - Verify existing PUT clearing behavior supports empty string and/or null for dueDate.
+  - No changes expected unless current behavior does not remove dueDate as required.
 
 ## 4. Work Breakdown (outcome mapped to real files)
 
-### 4.1 Add Due Date field to Create/Edit modal
-Outcome: Users can set or clear a due date when creating/editing a todo.
+### 4.1 Add a "Clear due date" control in the Edit modal UI
+Outcome: In Edit modal, users see a clear control near the due date input to remove the date quickly.
 - index.html
-  - Add a labeled date input (type="date") in the todo modal form with id="edit-due-date".
-  - Add modal inline error region (e.g., div id="todo-modal-error") and optionally a field-level error (e.g., div id="due-date-error").
-- public/script.js
-  - openCreateModal()
-    - Clear due date input value.
-    - Clear/hide modal error containers.
-  - openEditModal(todo)
-    - Pre-fill due date input from todo.dueDate (expected YYYY-MM-DD) if present; otherwise empty.
-    - Clear/hide modal error containers.
-  - todo-form onsubmit
-    - Read due date input and include dueDate in request payload.
-    - Prefer sending dueDate as '' (empty string) to mean "clear" during edit.
-    - Add client-side guardrails (basic format check) and show inline message if invalid.
+  - Add a button element near the due date input, for example:
+    - id="clear-due-date"
+    - type="button" (so it does not submit the form)
+    - label text: "Clear due date"
+  - Ensure it is accessible:
+    - Use aria-label if needed.
+    - Make it keyboard-focusable and visually consistent.
+  - Decide UI behavior by mode:
+    - Edit mode: visible and enabled.
+    - Create mode: hidden or disabled (prefer hidden to reduce clutter).
 
-### 4.2 Display Due Date on todo cards
-Outcome: Todos show due date in the list view when present.
+### 4.2 Wire the clear control to client state and payload behavior
+Outcome: Clicking the clear control actually removes dueDate and the subsequent Save persists the removal.
 - public/script.js
-  - renderTodos(data)
-    - If element.dueDate exists, render a dedicated line/label (e.g., "Due: <formatted>").
-    - If element.dueDate is missing, omit the line or display a neutral placeholder per UI decision.
-    - Format for display using toLocaleDateString, but keep stored value as YYYY-MM-DD.
-- public/styles.css
-  - Add styles for .todo-due-date so it is visually distinct from description and timestamps.
+  - Introduce/confirm a single source of truth for modal mode:
+    - Example: a variable like currentModalMode = 'create' | 'edit'
+    - Or infer from presence of currentEditingTodoId.
+  - When opening the modal:
+    - openCreateModal()
+      - Ensure due date input is empty.
+      - Hide/disable the clear control.
+      - Clear any modal/field-level errors related to dueDate.
+    - openEditModal(todo)
+      - Pre-fill due date input if todo.dueDate exists, else empty.
+      - Show/enable the clear control.
+      - Clear any modal/field-level errors related to dueDate.
+  - Clear button handler:
+    - On click:
+      - Set due date input value to ''.
+      - Clear due-date field error UI if present.
+      - Optionally set a small hint state (not required) such as a flag indicating the user intentionally cleared the field.
+  - Submit behavior (Edit):
+    - Ensure payload includes dueDate as '' (empty string) or null when the input is empty and the user is editing an existing todo.
+    - Preserve existing behavior where creating a todo may omit dueDate or send empty; keep consistent with current server expectations.
+  - Error handling:
+    - If server returns validation error for dueDate, show it inline as existing pattern.
+    - When user clicks "Clear due date", immediately remove dueDate error message to avoid stale validation UX.
 
-### 4.3 Sort dropdown includes "Due date" option
-Outcome: Users can sort the list by due date.
-- index.html
-  - Add option to the sort select: value="dueDate", label "Sort by Due date".
-- public/script.js
-  - Ensure sort-select onchange sets currentSort to "dueDate".
-  - Ensure clear-filters resets to createdAt and updates UI accordingly.
-
-### 4.4 API validate/persist dueDate and implement dueDate sort
-Outcome: Server supports dueDate lifecycle and sorting semantics.
+### 4.3 Ensure server supports clearing dueDate (verification-only unless broken)
+Outcome: PUT updates can remove dueDate from the stored record.
 - todoServer.js
-  - Validate: parseDueDate() enforces YYYY-MM-DD and rejects invalid dates.
-  - POST /todos
-    - Accept optional dueDate; if provided and valid, persist as string YYYY-MM-DD.
-    - On invalid dueDate, return 400 with JSON: { error: <msg>, field: 'dueDate' }.
-  - PUT /todos/:id
-    - Support updating dueDate and clearing it (null or empty string).
-  - GET /todos?sort=dueDate
-    - Confirm ascending order by dueDate.
-    - Items missing dueDate must be placed last.
-    - Ensure stable tie-breaker (id).
+  - Verify PUT /todos/:id logic:
+    - If request includes dueDate: '' (empty string) or null, remove the dueDate property from the todo (or set to undefined) so subsequent GET does not return dueDate.
+    - If request includes dueDate as a valid YYYY-MM-DD string, persist it.
+    - If request includes invalid dueDate, return 400 with JSON including field: 'dueDate'.
+  - No changes expected if CAP-4 already implemented the correct clear semantics.
+
+### 4.4 Add/update styling for the clear control
+Outcome: Clear control looks consistent and is accessible.
+- public/styles.css
+  - Add styles for the clear button to match existing UI components:
+    - Size, spacing relative to the due date input.
+    - Hover/focus-visible styles.
+    - Disabled/hidden state styling if disabling is chosen over hiding.
+  - Keep styles minimal and consistent with existing modal layout.
 
 ## 5. Implementation Sequence
 1. index.html
-   - Add due date input to todo modal.
-   - Add modal inline error containers.
-   - Add "Sort by Due date" dropdown option.
+   - Add the "Clear due date" button within the todo modal near the due date input.
+   - Ensure it has a stable id (e.g., clear-due-date) and is type="button".
 2. public/script.js
-   - Add helper(s) for showing/hiding todo modal errors.
-   - Populate/clear due date in openCreateModal/openEditModal.
-   - Include dueDate in POST/PUT payloads.
-   - Handle non-OK responses by parsing JSON and rendering inline errors.
-   - Render due date on cards.
+   - Implement show/hide (or enable/disable) behavior for the clear control based on modal mode.
+   - Add click handler to clear the due date input and clear due-date error UI.
+   - Ensure edit submit payload clears dueDate when input is empty.
+   - Ensure error handling does not reintroduce stale due-date errors after clearing.
 3. public/styles.css
-   - Add styles for due date line and modal inline error region.
+   - Style the clear control and adjust spacing/alignment as needed.
 4. todoServer.js
-   - Verify dueDate behavior already present matches acceptance criteria; adjust only if discrepancies are found.
+   - Confirm PUT clearing behavior is correct; adjust only if required to meet acceptance criteria.
 
 ## 6. QA Sequence
 Manual QA (browser):
 1. Login.
-2. Create todo without due date -> verify it saves and list renders without due date.
-3. Create todo with due date -> verify it saves and list shows formatted due date.
-4. Edit todo
-   - Set due date -> verify persisted and displayed.
-   - Clear due date -> verify removed from display and subsequent GET does not include dueDate.
-5. Sort dropdown
-   - Select "Sort by Due date" -> verify ascending sort and no-due-date items last.
-   - Switch back to Created/Updated/Title -> regression check.
-6. Validation and error UX
-   - Force invalid dueDate via devtools (e.g., "2026-02-30") -> verify API returns 400 with field="dueDate" and UI shows inline error in modal.
+2. Create todo (Create modal):
+   - Verify "Clear due date" control is not visible (or is disabled).
+   - Verify saving works with empty due date.
+3. Create todo with due date:
+   - Set a due date and save.
+   - Verify due date displays in list.
+4. Edit todo that has a due date:
+   - Open Edit modal and verify due date is pre-filled.
+   - Verify "Clear due date" control is visible/enabled.
+   - Click "Clear due date" and verify the date input becomes empty immediately.
+   - Click Save and verify due date is removed from list display and does not appear on refresh.
+5. Edit todo that does not have a due date:
+   - Open Edit modal and verify due date field is empty.
+   - Verify "Clear due date" control is visible/enabled (or visible but does nothing harmful).
+   - Click it and ensure no errors occur; Save should not add a due date.
+6. Validation/error UX:
+   - Force an invalid dueDate payload via devtools (e.g., "2026-02-30") and verify inline dueDate error.
+   - Click "Clear due date" and verify the inline dueDate error is cleared from the modal UI.
+   - Save and verify the server accepts the cleared due date (no dueDate on the todo).
 
 ## 7. Risks / Mitigations
-- Risk: Client-side date input differences across browsers.
-  - Mitigation: server remains source of truth via parseDueDate(); UI uses ISO string from input type="date".
-- Risk: Current todo modal submit code ignores non-OK responses (silent failure).
-  - Mitigation: implement consistent response parsing and inline error display for create/edit.
-- Risk: Sorting behavior for missing dueDate could be inconsistent.
-  - Mitigation: keep explicit comparator placing missing dueDate last and tie-break by id.
+- Risk: Clear button accidentally submits the form.
+  - Mitigation: ensure the button has type="button" and click handler does not trigger submit.
+- Risk: Ambiguous semantics between "empty due date" and "unchanged due date" in Edit mode.
+  - Mitigation: in Edit mode, explicitly send dueDate: '' (or null) when the input is empty to indicate clearing; keep behavior consistent and covered by QA.
+- Risk: Stale server-side validation errors remain visible after user clears the field.
+  - Mitigation: clear dueDate field-level error UI on clear button click and on modal open.
+- Risk: Accessibility regressions (keyboard navigation/focus).
+  - Mitigation: ensure clear button is reachable by keyboard and has clear focus-visible styling in CSS.
 
 ## 8. Acceptance Criteria (Gherkin) mapping
-- Create todo with a valid due date persists and shows in list
-  - index.html (due date input)
-  - public/script.js (include dueDate in POST, render dueDate)
-  - todoServer.js (POST validation and persistence)
-- Edit todo due date updates persisted value and display
-  - public/script.js (modal prefill + PUT payload)
-  - todoServer.js (PUT update)
-- Clear due date on edit removes due date from display
-  - public/script.js (send dueDate as ''/null)
-  - todoServer.js (clear -> delete dueDate)
-  - public/script.js (render omits dueDate)
-- Todos with due dates display formatted due date; missing due date shows nothing/neutral placeholder
-  - public/script.js (formatting and conditional rendering)
-  - public/styles.css (presentation)
-- Sort by Due date orders items by due date ascending with no-due-date items last
-  - index.html (dropdown option)
-  - public/script.js (currentSort wiring)
-  - todoServer.js (sort=dueDate comparator)
-- Invalid due date input is blocked with validation messaging
-  - public/script.js (client-side validation and inline error)
-  - todoServer.js (server-side validation)
-- API validation error for due date is surfaced using existing inline error pattern
-  - public/script.js (parse error JSON and show inline in todo modal)
+- Scenario: Clear due date control is available in edit modal
+  - Given I open the edit modal for an existing todo
+  - Then I see a "Clear due date" control near the due date field
+  - And the control is enabled
+  - Files: index.html, public/script.js, public/styles.css
+
+- Scenario: Clear due date removes due date from a todo
+  - Given a todo has a due date
+  - When I open the edit modal and click "Clear due date"
+  - And I save changes
+  - Then the todo no longer has a due date persisted
+  - And the list view does not display a due date for that todo
+  - Files: public/script.js, todoServer.js
+
+- Scenario: Clear due date does not appear in create modal (or is disabled)
+  - Given I open the create todo modal
+  - Then I do not see the "Clear due date" control (or it is disabled)
+  - Files: index.html, public/script.js
+
+- Scenario: Clearing due date removes dueDate validation error message in the modal
+  - Given an invalid due date error is shown inline in the edit modal
+  - When I click "Clear due date"
+  - Then the due date error message is cleared from the modal UI
+  - Files: public/script.js, index.html
+
+- Scenario: API supports clearing dueDate via edit save
+  - Given I edit an existing todo
+  - When the client sends dueDate as empty string or null in PUT /todos/:id
+  - Then the API clears dueDate and returns the updated todo without dueDate
+  - Files: todoServer.js
 
 ## 9. Handoff Summary
 - How to run: npm install -> npm start -> http://localhost:3000
+- User-visible change:
+  - Edit modal includes a "Clear due date" control to quickly remove an existing due date.
+  - Create modal does not show (or disables) the clear control.
 - Data contract:
-  - dueDate is optional.
-  - When present, dueDate is stored and sent as YYYY-MM-DD.
-  - Clearing dueDate is supported by sending null or empty string in PUT.
+  - dueDate is optional and stored as YYYY-MM-DD when present.
+  - Clearing dueDate is done by sending dueDate as '' (empty string) or null in PUT /todos/:id, which removes the field from persisted data.
 - Key files to review:
-  - index.html (modal + sort dropdown)
-  - public/script.js (payload + rendering + inline errors)
-  - todoServer.js (validation/persistence/sort)
+  - index.html (clear control in modal)
+  - public/script.js (clear handler, modal mode toggling, PUT payload)
+  - public/styles.css (button styling and layout)
+  - todoServer.js (verify clearing semantics)
