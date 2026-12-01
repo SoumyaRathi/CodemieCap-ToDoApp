@@ -28,6 +28,24 @@ function setLoading(loading) {
   }
 }
 
+function clearTodoModalError() {
+  const el = document.getElementById('todo-modal-error');
+  el.textContent = '';
+  el.style.display = 'none';
+  document.getElementById('edit-due-date').classList.remove('input-error');
+}
+
+function showTodoModalError(message, field) {
+  const el = document.getElementById('todo-modal-error');
+  el.textContent = message;
+  el.style.display = 'block';
+  document.getElementById('edit-due-date').classList.toggle('input-error', field === 'dueDate');
+}
+
+function formatDueDate(dueDate) {
+  return new Date(dueDate + 'T00:00:00Z').toLocaleDateString(undefined, { timeZone: 'UTC' });
+}
+
 function fetchAndRenderTodos() {
   if (!checkAuth()) return;
   setLoading(true);
@@ -67,6 +85,10 @@ function renderTodos(data) {
     const desc = document.createElement('p');
     desc.id = 'desc';
     desc.textContent = element.description;
+    // Due date
+    const due = document.createElement('div');
+    due.className = 'todo-due-date';
+    if (element.dueDate) due.textContent = `Due: ${formatDueDate(element.dueDate)}`;
     // Timestamps
     const timestamps = document.createElement('div');
     timestamps.className = 'todo-timestamp';
@@ -91,7 +113,9 @@ function renderTodos(data) {
     toggleBtn.onclick = () => toggleComplete(element.id);
     actions.append(editBtn, deleteBtn, toggleBtn);
     // Assemble card
-    card.append(badge, title, desc, timestamps, actions);
+    card.append(badge, title, desc);
+    if (element.dueDate) card.append(due);
+    card.append(timestamps, actions);
     document.querySelector('.outputData').appendChild(card);
   });
   updateFilterSortFeedback();
@@ -104,6 +128,8 @@ function openCreateModal() {
   document.getElementById('save-edit-btn').textContent = 'Add';
   document.getElementById('edit-title').value = '';
   document.getElementById('edit-desc').value = '';
+  document.getElementById('edit-due-date').value = '';
+  clearTodoModalError();
   document.getElementById('edit-completed').checked = false;
   document.getElementById('completed-checkbox-field').style.display = 'none';
   const modal = document.getElementById('edit-modal');
@@ -119,6 +145,8 @@ function openEditModal(todo) {
   document.getElementById('save-edit-btn').textContent = 'Save';
   document.getElementById('edit-title').value = todo.title;
   document.getElementById('edit-desc').value = todo.description;
+  document.getElementById('edit-due-date').value = todo.dueDate || '';
+  clearTodoModalError();
   document.getElementById('edit-completed').checked = todo.completed;
   document.getElementById('completed-checkbox-field').style.display = '';
   const modal = document.getElementById('edit-modal');
@@ -255,50 +283,56 @@ document.addEventListener('DOMContentLoaded', function() {
     const title = document.getElementById('edit-title').value;
     const description = document.getElementById('edit-desc').value;
     const completed = document.getElementById('edit-completed').checked;
+    const dueDate = document.getElementById('edit-due-date').value;
     if (!title || !description) {
       // Optionally show a message in the UI, but do not use alert
       return;
     }
-    setLoading(true);
-    if (isEditMode && editingTodoId) {
-      // Update
-      fetchWithAuth(`${API_BASE}/todos/${editingTodoId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, description, completed })
-      })
-        .then(async resp => {
-          if (!resp.ok) return;
-          const contentType = resp.headers.get('content-type');
-          if (contentType && contentType.includes('application/json')) {
-            await resp.json();
-          }
-        })
-        .then(() => {
-          closeEditModal();
-          fetchAndRenderTodos();
-        })
-        .catch(err => { console.error(err); });
-    } else {
-      // Create
-      fetchWithAuth(`${API_BASE}/todos`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, description, completed: false })
-      })
-        .then(async resp => {
-          if (!resp.ok) return;
-          const contentType = resp.headers.get('content-type');
-          if (contentType && contentType.includes('application/json')) {
-            await resp.json();
-          }
-        })
-        .then(() => {
-          closeEditModal();
-          fetchAndRenderTodos();
-        })
-        .catch(err => { console.error(err); });
+    clearTodoModalError();
+    if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+      showTodoModalError('Invalid due date. Expected a valid date in YYYY-MM-DD format.', 'dueDate');
+      return;
     }
+    const isUpdate = isEditMode && editingTodoId;
+    const url = isUpdate ? `${API_BASE}/todos/${editingTodoId}` : `${API_BASE}/todos`;
+    const payload = isUpdate
+      ? { title, description, completed, dueDate }
+      : { title, description, completed: false, dueDate };
+    let saved = false;
+    setLoading(true);
+    fetchWithAuth(url, {
+      method: isUpdate ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(async resp => {
+        if (resp.status === 401) {
+          closeEditModal();
+          clearAuth();
+          showAuthModal(false);
+          return;
+        }
+        if (!resp.ok) {
+          let data = null;
+          const contentType = resp.headers.get('content-type');
+          if (contentType && contentType.includes('application/json')) {
+            try { data = await resp.json(); } catch (_) { /* fall back to generic message */ }
+          }
+          showTodoModalError((data && data.error) || 'Failed to save todo.', data && data.field);
+          return;
+        }
+        saved = true;
+        closeEditModal();
+        fetchAndRenderTodos();
+      })
+      .catch(err => {
+        console.error(err);
+        showTodoModalError('Network error. Failed to save todo.');
+      })
+      .finally(() => {
+        if (!saved) renderTodos(currentTodos);
+        setLoading(false);
+      });
   };
   window.addEventListener('keydown', function(e) {
     const modal = document.getElementById('edit-modal');
@@ -448,6 +482,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function closeEditModal() {
+  clearTodoModalError();
   document.getElementById('edit-modal').setAttribute('aria-hidden', 'true');
   document.getElementById('edit-modal').style.display = 'none';
   editingTodoId = null;
