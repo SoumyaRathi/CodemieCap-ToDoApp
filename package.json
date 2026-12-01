@@ -4,12 +4,23 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "start": "nodemon todoServer.js"
+    "start": "nodemon todoServer.js",
+    "test": "jest",
+    "test:api": "jest tests/api",
+    "test:e2e": "playwright test"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": [
+      "<rootDir>/tests/api/**/*.test.js"
+    ]
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "jest": "^30.5.2",
     "nodemon": "^3.0.1",
     "supertest": "^6.3.3"
   },
