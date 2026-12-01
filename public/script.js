@@ -298,6 +298,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const payload = isUpdate
       ? { title, description, completed, dueDate }
       : { title, description, completed: false, dueDate };
+    let saved = false;
+    setLoading(true);
     fetchWithAuth(url, {
       method: isUpdate ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -319,12 +321,17 @@ document.addEventListener('DOMContentLoaded', function() {
           showTodoModalError((data && data.error) || 'Failed to save todo.', data && data.field);
           return;
         }
+        saved = true;
         closeEditModal();
         fetchAndRenderTodos();
       })
       .catch(err => {
         console.error(err);
         showTodoModalError('Network error. Failed to save todo.');
+      })
+      .finally(() => {
+        if (!saved) renderTodos(currentTodos);
+        setLoading(false);
       });
   };
   window.addEventListener('keydown', function(e) {
