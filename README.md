@@ -69,9 +69,6 @@ We welcome contributions! To get started:
 - For major changes, open an issue first to discuss what you’d like to change.
 - Be respectful and constructive in code reviews and discussions.
 
-## 🧑‍💻 Author
-- **Abhinav Kumar Arya** ([itzabhinavarya](https://github.com/itzabhinavarya))
-
 ## 📄 License
 This project is licensed under the ISC License. See the [LICENSE](LICENSE) file for details.
 
