@@ -39,7 +39,7 @@ Chromium was already installed locally (`npx playwright install chromium` from C
 | E2E (Playwright, Chromium) | 13 | 13 | 0 | 0 | 0 |
 | **Overall** | **30** | **30** | **0** | **0** | **0** |
 
-Breakdown: the API total is 7 new CAP-7 tests (8 cases with the AC7/AC8 `test.each` expanded) plus 9 existing CAP-4 tests. Jest reports 17 tests across 2 suites. The E2E total is 9 new CAP-7 tests plus 4 existing CAP-4 tests.
+Breakdown: the API total is 8 new CAP-7 tests (AC7 and AC8 are one `test.each`, counted as two) plus 9 existing CAP-4 tests. Jest reports 17 tests across 2 suites. The E2E total is 9 new CAP-7 tests plus 4 existing CAP-4 tests.
 
 ### API tests (`tests/api/rememberMe.test.js`)
 
