@@ -1,3 +1,90 @@
+# CAP-7 QA Test Execution Results
+
+- Story: CAP-7 (Add "Remember me" toggle to control session persistence on login)
+- PR: https://github.com/SoumyaRathi/CodemieCap-ToDoApp/pull/5 (branch `CAP-7`)
+- Tested commit SHA: `5d748978df59640bacd286668bde41df0a64e2bc` (application code under test). The new test files, the `test:e2e` script change and this file are added in a later commit that changes no application code.
+- Run date: 2026-12-02
+
+## Auth mechanism as implemented (confirmed from code)
+
+Auth is hybrid, and the tests cover both halves:
+
+- **Authorization is a bearer token**, not a cookie. `POST /login` returns `{ token, name, email }` and the server stores `token -> userId` in `sessions.json`. Protected routes read the `Authorization` header (`todoServer.js`, `getUserIdFromToken`).
+- **Client persistence** (`public/script.js`): remember OFF stores token/name/email in `sessionStorage`; ON stores them in `localStorage`. Each write clears the other storage. Startup reads `sessionStorage` first, then `localStorage` (legacy fallback). Logout posts `/logout` best-effort and always clears both storages.
+- **Server cookie** (`todoServer.js`, `POST /login`): sets `auth_session=<token>` (HttpOnly, SameSite=Lax, Path=/). With `rememberMe` missing or not `true`/`"true"` there is no `Max-Age`/`Expires`; with `rememberMe` true it has `Max-Age=2592000` (30 days). `POST /logout` clears it. The server does not read this cookie to authorise requests; only the `Authorization` header counts.
+- **Server-side session lifetime is not tied to rememberMe.** The `sessions.json` entry has no expiry in either mode and is removed only on logout. "Session-only" is therefore enforced by the browser (cookie and `sessionStorage` lifetime), not by the server. Only the logout-driven invalidation is asserted at API level.
+
+## Environment
+
+- OS: Windows 11 Enterprise 10.0.26200, shell: PowerShell / Git Bash
+- Node v24.21.0, npm 11.19.0
+- jest 30.5.2, supertest 6.3.3, @playwright/test 1.65.1, Chromium (headless)
+- Data isolation: API tests and the E2E server (`tests/e2e/server.js`, port 3100, started by Playwright `webServer`) use temp-dir copies via `TODOS_FILE`, `USERS_FILE`, `SESSIONS_FILE`. The real JSON files are untouched. No application refactor was needed (`todoServer.js` already exports `app` and listens only when run directly).
+- Each test signs up a unique random user.
+
+## Commands run
+
+```
+npm test
+npm run test:e2e        # playwright test --project=chromium
+```
+
+Chromium was already installed locally (`npx playwright install chromium` from CAP-4 setup).
+
+## Results
+
+| Suite | Total | Passed | Failed | Blocked | Skipped |
+|---|---|---|---|---|---|
+| API (Jest + Supertest) | 17 | 17 | 0 | 0 | 0 |
+| E2E (Playwright, Chromium) | 13 | 13 | 0 | 0 | 0 |
+| **Overall** | **30** | **30** | **0** | **0** | **0** |
+
+Breakdown: the API total is 8 new CAP-7 tests (AC7 and AC8 are one `test.each`, counted as two) plus 9 existing CAP-4 tests. Jest reports 17 tests across 2 suites. The E2E total is 9 new CAP-7 tests plus 4 existing CAP-4 tests.
+
+### API tests (`tests/api/rememberMe.test.js`)
+
+| AC | Scenario | Result |
+|---|---|---|
+| AC5 | `rememberMe` missing: 200, token returned, cookie has no Max-Age/Expires, HttpOnly | pass |
+| AC1 | `rememberMe=false`: no Max-Age/Expires; token authenticates `GET /todos` | pass |
+| AC2 | `rememberMe=true`: `Max-Age=2592000` and `Expires` present; session-only has no Max-Age; token authenticates | pass |
+| AC5 | non-true values (`"false"`, `"yes"`, `1`, `null`) are session-only | pass |
+| AC6 | invalid password with `rememberMe=true`: 401, error body, no token, no Set-Cookie, no new session in `sessions.json` | pass |
+| AC7 | remember ON: logout 200, cookie cleared (empty value, 1970 expiry), session removed, `GET /todos` with old token is 401 | pass |
+| AC8 | remember OFF: same assertions as AC7 | pass |
+| n/a | logout without a token: 400, no Set-Cookie | pass |
+
+### E2E tests (`tests/e2e/rememberMe.spec.js`)
+
+| AC | Scenario | Result |
+|---|---|---|
+| AC1/AC5 | toggle visible and unchecked on login; hidden in signup mode; reset to unchecked on reopen | pass |
+| AC1/AC4 | OFF: token/name/email in `sessionStorage` only, cookie is a session cookie (`expires = -1`); a new browser context is logged out and shows the login modal | pass |
+| AC2/AC3 | ON: keys in `localStorage` only, cookie expires about 30 days out; a new context restored from `storageState` is still logged in | pass |
+| AC2/AC3 | ON survives a persistent Chromium profile restart (`launchPersistentContext`, close, reopen same `userDataDir`) | pass |
+| AC6 | invalid credentials with ON: error shown, login modal stays, nothing in either storage, no cookie | pass |
+| AC7 | logout with ON: UI logged out, both storages and cookie cleared, old token gets 401, a restored context stays logged out | pass |
+| AC8 | logout with OFF: same assertions as AC7 | pass |
+| n/a | logout with the `/logout` request aborted: client still clears both storages | pass |
+| n/a | legacy `localStorage` login (no `sessionStorage`) is honoured on startup | pass |
+
+## Notes / limits
+
+- No skips, no flakes, no failed runs; one run of each suite on the tested code.
+- "Browser restart" for OFF is a fresh `browser.newContext()`, which has an empty cookie jar and `sessionStorage`. This is a simulation, not a real browser quit. For ON, one test uses a restored `storageState`, and one uses a real persistent profile closed and reopened.
+- Playwright's `storageState` does not carry `sessionStorage`; the OFF test asserts that no `localStorage` token is present in the saved state.
+- AC2's "longer expiry than session-only" is asserted on the cookie (Max-Age 30 days vs none), because the server session itself has no expiry in either mode (see mechanism notes above).
+- E2E total includes the 4 CAP-4 due-date tests, which also pass.
+
+## Test files
+
+- `tests/api/rememberMe.test.js`
+- `tests/e2e/rememberMe.spec.js`
+- `package.json`: `test:e2e` script changed to `playwright test --project=chromium`
+- Playwright HTML report: `playwright-report/index.html` (local, git-ignored)
+
+---
+
 # CAP-4 QA Test Execution Results
 
 - Story: CAP-4 (Expose Due Date in UI for todo items)

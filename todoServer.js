@@ -125,9 +125,19 @@ app.post('/signup', (req, res) => {
   }
   res.status(201).json({ message: 'Signup successful.' });
 });
+const AUTH_COOKIE_NAME = 'auth_session';
+const REMEMBER_ME_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const authCookieOptions = () => ({
+  httpOnly: true,
+  sameSite: 'lax',
+  path: '/',
+  secure: process.env.NODE_ENV === 'production'
+});
+
 // Login
 app.post('/login', (req, res) => {
   const { email, password } = req.body;
+  const rememberMe = req.body.rememberMe === true || req.body.rememberMe === 'true';
   const users = readUsers();
   const user = users.find(u => u.email === email && u.password === hashPassword(password));
   if (!user) return res.status(401).json({ error: 'Invalid credentials.' });
@@ -135,6 +145,9 @@ app.post('/login', (req, res) => {
   const sessions = readSessions();
   sessions[token] = user.id;
   writeSessions(sessions);
+  const cookieOptions = authCookieOptions();
+  if (rememberMe) cookieOptions.maxAge = REMEMBER_ME_MAX_AGE_MS;
+  res.cookie(AUTH_COOKIE_NAME, token, cookieOptions);
   res.status(200).json({ token, name: user.name, email: user.email });
 });
 // Logout
@@ -144,6 +157,7 @@ app.post('/logout', (req, res) => {
   const sessions = readSessions();
   delete sessions[auth];
   writeSessions(sessions);
+  res.clearCookie(AUTH_COOKIE_NAME, authCookieOptions());
   res.status(200).json({ message: 'Logged out.' });
 });
 

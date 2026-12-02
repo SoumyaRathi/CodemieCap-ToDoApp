@@ -1,157 +1,172 @@
 # ToDoApp - Implementation Plan
 
 ## 1. Overview
-This plan implements CAP-4: expose an optional Due Date for todo items end-to-end in the existing ToDoApp. Scope covers:
-- UI: add Due Date field to Create/Edit modal, display due date on todo cards.
-- Sorting: add "Sort by Due date" option and ensure due-date sorting behavior.
-- API: accept optional dueDate in YYYY-MM-DD, validate, persist, and sort by dueDate with items missing dueDate placed last.
-- Error handling: show API validation errors for dueDate inline in the todo modal.
+This plan implements CAP-7: add a "Remember me" toggle to the login flow to control session persistence. Scope covers:
+- UI: add a Remember me checkbox to the login form and provide clear UX text.
+- Client: send rememberMe to the API during login, persist auth state accordingly (session-only vs persistent).
+- API: accept rememberMe, set session cookie expiration behavior (session cookie when off, persistent cookie when on).
+- Logout: ensure logout clears both session and persistent auth.
+- Error handling: surface login errors inline without breaking existing flows.
 
-No production refactors beyond what is necessary to support dueDate are planned.
+No production refactors beyond what is necessary to support rememberMe are planned.
 
 ## 2. Inputs & Traceability
-- Story key: CAP-4
-- Story URL: https://soumyarathi57.atlassian.net/browse/CAP-4
-- Story summary: Expose Due Date in UI for todo items (create/edit, display, sort)
+- Story key: CAP-7
+- Story URL: https://soumyarathi57.atlassian.net/browse/CAP-7
+- Story summary: Add Remember me toggle to control session persistence on login
 
 ## 3. Planned File Edits (real repo paths only)
 - index.html
-  - Add Due Date input to Add/Edit todo modal.
-  - Add inline error container(s) for the todo modal.
-  - Add sort dropdown option for "Due date".
+  - Add Remember me checkbox to login UI (id="remember-me").
+  - Add inline login error region if not already present (e.g., div id="login-error").
+  - Ensure label and helper text clarify behavior.
 - public/script.js
-  - Wire dueDate into modal open/create/edit flows.
-  - Render dueDate on todo cards.
-  - Handle inline API error rendering for todo modal create/edit.
-  - Ensure sort dropdown uses value "dueDate".
+  - Read rememberMe value on login submit and include in login request payload.
+  - Handle auth persistence differences:
+    - If rememberMe is enabled, rely on persistent cookie and/or persist minimal client state as needed.
+    - If rememberMe is disabled, avoid persisting tokens/user info in localStorage; use session-only storage if needed.
+  - Ensure logout clears any persisted state and refreshes UI correctly.
+  - Implement consistent inline error rendering for login failures.
 - public/styles.css
-  - Style due date display and inline error message for todo modal.
+  - Style Remember me row to align with existing login controls.
+  - Style inline login error message (consistent with existing error patterns).
 - todoServer.js
-  - Verify existing dueDate parse/validate/persist logic and sorting behavior match acceptance criteria; adjust only if needed.
-- todos.json
-  - No direct edits; file updates are via API during runtime.
+  - Update POST /login (or existing auth endpoint) to accept rememberMe.
+  - Set cookie attributes based on rememberMe:
+    - rememberMe=false -> session cookie (no Expires/Max-Age)
+    - rememberMe=true -> persistent cookie (set Max-Age/Expires per policy)
+  - Ensure secure defaults: HttpOnly, SameSite, Secure in production.
+  - Update logout endpoint to clear cookie regardless of persistence mode.
 
 ## 4. Work Breakdown (outcome mapped to real files)
 
-### 4.1 Add Due Date field to Create/Edit modal
-Outcome: Users can set or clear a due date when creating/editing a todo.
+### 4.1 Add Remember me toggle to login UI
+Outcome: Users can opt in/out of session persistence at login time.
 - index.html
-  - Add a labeled date input (type="date") in the todo modal form with id="edit-due-date".
-  - Add modal inline error region (e.g., div id="todo-modal-error") and optionally a field-level error (e.g., div id="due-date-error").
-- public/script.js
-  - openCreateModal()
-    - Clear due date input value.
-    - Clear/hide modal error containers.
-  - openEditModal(todo)
-    - Pre-fill due date input from todo.dueDate (expected YYYY-MM-DD) if present; otherwise empty.
-    - Clear/hide modal error containers.
-  - todo-form onsubmit
-    - Read due date input and include dueDate in request payload.
-    - Prefer sending dueDate as '' (empty string) to mean "clear" during edit.
-    - Add client-side guardrails (basic format check) and show inline message if invalid.
+  - Add checkbox input with id="remember-me" and name="rememberMe".
+  - Add label text: "Remember me".
+  - Add helper text: "If unchecked, you will be logged out when the browser is closed." (or similar).
+  - Add inline error container for login (if missing): div id="login-error" with default hidden state.
 
-### 4.2 Display Due Date on todo cards
-Outcome: Todos show due date in the list view when present.
+### 4.2 Send rememberMe to API and implement persistence behavior in client
+Outcome: Client behavior respects the Remember me setting and remains compatible with cookie-based sessions.
 - public/script.js
-  - renderTodos(data)
-    - If element.dueDate exists, render a dedicated line/label (e.g., "Due: <formatted>").
-    - If element.dueDate is missing, omit the line or display a neutral placeholder per UI decision.
-    - Format for display using toLocaleDateString, but keep stored value as YYYY-MM-DD.
-- public/styles.css
-  - Add styles for .todo-due-date so it is visually distinct from description and timestamps.
+  - login submit handler:
+    - Read checkbox state: const rememberMe = document.getElementById('remember-me').checked
+    - Include rememberMe in request body: { username, password, rememberMe }
+  - Auth state handling:
+    - Prefer server-managed cookie sessions as source of truth.
+    - If current app stores any auth indicator client-side, gate persistence:
+      - rememberMe=true -> allow localStorage (only if required by existing app logic)
+      - rememberMe=false -> use sessionStorage or in-memory state; ensure nothing auth-related is written to localStorage
+  - On page load:
+    - If existing code auto-restores session from localStorage, modify to only do so when that state was created with rememberMe=true.
+    - Alternatively, remove auto-restore logic and rely on server /me endpoint (if present) to determine logged-in state.
+  - Error handling:
+    - If login response is non-OK, parse JSON and show inline message in #login-error.
+    - Clear #login-error on successful login and on form changes.
 
-### 4.3 Sort dropdown includes "Due date" option
-Outcome: Users can sort the list by due date.
-- index.html
-  - Add option to the sort select: value="dueDate", label "Sort by Due date".
-- public/script.js
-  - Ensure sort-select onchange sets currentSort to "dueDate".
-  - Ensure clear-filters resets to createdAt and updates UI accordingly.
-
-### 4.4 API validate/persist dueDate and implement dueDate sort
-Outcome: Server supports dueDate lifecycle and sorting semantics.
+### 4.3 Server sets session cookie persistence based on rememberMe
+Outcome: The server controls whether auth survives browser restart.
 - todoServer.js
-  - Validate: parseDueDate() enforces YYYY-MM-DD and rejects invalid dates.
-  - POST /todos
-    - Accept optional dueDate; if provided and valid, persist as string YYYY-MM-DD.
-    - On invalid dueDate, return 400 with JSON: { error: <msg>, field: 'dueDate' }.
-  - PUT /todos/:id
-    - Support updating dueDate and clearing it (null or empty string).
-  - GET /todos?sort=dueDate
-    - Confirm ascending order by dueDate.
-    - Items missing dueDate must be placed last.
-    - Ensure stable tie-breaker (id).
+  - POST /login:
+    - Parse rememberMe from request body; default to false if missing.
+    - Validate rememberMe is boolean-like; coerce safely (true/false).
+    - When setting auth cookie:
+      - rememberMe=false -> set cookie without Max-Age/Expires (session cookie)
+      - rememberMe=true -> set cookie with Max-Age (e.g., 30 days) or Expires date
+    - Use consistent cookie options:
+      - httpOnly: true
+      - sameSite: 'lax' (or existing choice)
+      - secure: true in production (behind HTTPS), keep existing behavior for localhost
+      - path: '/'
+  - POST /logout (or existing endpoint):
+    - Clear cookie using same cookie name/path and set expiration in the past.
+    - Also clear server-side session if applicable.
+
+### 4.4 Ensure logout and session transitions behave correctly
+Outcome: Logging out always ends the session and removes persisted auth where applicable.
+- public/script.js
+  - logout handler:
+    - Call logout endpoint.
+    - Clear any persisted client state (localStorage/sessionStorage keys used by app).
+    - Reset UI to logged-out state.
+- todoServer.js
+  - Ensure logout invalidates server session and clears cookie regardless of rememberMe.
 
 ## 5. Implementation Sequence
 1. index.html
-   - Add due date input to todo modal.
-   - Add modal inline error containers.
-   - Add "Sort by Due date" dropdown option.
-2. public/script.js
-   - Add helper(s) for showing/hiding todo modal errors.
-   - Populate/clear due date in openCreateModal/openEditModal.
-   - Include dueDate in POST/PUT payloads.
-   - Handle non-OK responses by parsing JSON and rendering inline errors.
-   - Render due date on cards.
-3. public/styles.css
-   - Add styles for due date line and modal inline error region.
+   - Add Remember me checkbox and label.
+   - Add/confirm inline login error container.
+2. public/styles.css
+   - Style Remember me row and login error message.
+3. public/script.js
+   - Add rememberMe to login payload.
+   - Implement persistence rules (avoid localStorage when rememberMe is off).
+   - Add inline login error rendering and clearing behavior.
+   - Ensure logout clears any persisted state.
 4. todoServer.js
-   - Verify dueDate behavior already present matches acceptance criteria; adjust only if discrepancies are found.
+   - Accept rememberMe in login endpoint.
+   - Set cookie expiration based on rememberMe.
+   - Ensure logout clears cookie and server session.
 
 ## 6. QA Sequence
 Manual QA (browser):
-1. Login.
-2. Create todo without due date -> verify it saves and list renders without due date.
-3. Create todo with due date -> verify it saves and list shows formatted due date.
-4. Edit todo
-   - Set due date -> verify persisted and displayed.
-   - Clear due date -> verify removed from display and subsequent GET does not include dueDate.
-5. Sort dropdown
-   - Select "Sort by Due date" -> verify ascending sort and no-due-date items last.
-   - Switch back to Created/Updated/Title -> regression check.
-6. Validation and error UX
-   - Force invalid dueDate via devtools (e.g., "2026-02-30") -> verify API returns 400 with field="dueDate" and UI shows inline error in modal.
+1. Login with Remember me unchecked
+   - Verify login succeeds.
+   - Close the browser completely and reopen -> verify user is logged out (session not persisted).
+2. Login with Remember me checked
+   - Verify login succeeds.
+   - Close the browser completely and reopen -> verify user remains logged in (session persisted).
+3. Toggle behavior
+   - Login with Remember me checked, then logout -> verify user is logged out and remains logged out after restart.
+   - Login with Remember me unchecked, verify no auth state is written to localStorage (devtools -> Application -> Storage).
+4. Error handling
+   - Attempt login with invalid credentials -> verify inline error message in login area.
+   - Fix credentials and login -> verify error clears.
+5. Regression checks
+   - Verify existing todo CRUD flows still work after login.
+   - Verify sorting/filtering and other UI states are unchanged.
+6. Cookie validation (devtools)
+   - When Remember me unchecked -> verify auth cookie has no Expires/Max-Age (session cookie).
+   - When Remember me checked -> verify auth cookie has Expires/Max-Age set.
+   - Verify cookie attributes match existing security settings.
 
 ## 7. Risks / Mitigations
-- Risk: Client-side date input differences across browsers.
-  - Mitigation: server remains source of truth via parseDueDate(); UI uses ISO string from input type="date".
-- Risk: Current todo modal submit code ignores non-OK responses (silent failure).
-  - Mitigation: implement consistent response parsing and inline error display for create/edit.
-- Risk: Sorting behavior for missing dueDate could be inconsistent.
-  - Mitigation: keep explicit comparator placing missing dueDate last and tie-break by id.
+- Risk: Existing app may rely on localStorage auth markers and break if removed.
+  - Mitigation: Preserve existing mechanism but gate it behind rememberMe=true; use sessionStorage or in-memory fallback for rememberMe=false.
+- Risk: Cookie options mismatch when clearing cookie on logout (path/sameSite/secure), causing cookie to persist.
+  - Mitigation: Use a single helper to set/clear cookies with consistent name and options; ensure logout uses identical path.
+- Risk: Localhost HTTP prevents Secure cookies, affecting persistence testing.
+  - Mitigation: Keep secure:false for localhost if currently used, secure:true only in production; document expected dev behavior.
+- Risk: Users expect Remember me to persist across tabs but not across restarts when off.
+  - Mitigation: Rely on session cookie behavior; avoid localStorage when rememberMe is off.
 
 ## 8. Acceptance Criteria (Gherkin) mapping
-- Create todo with a valid due date persists and shows in list
-  - index.html (due date input)
-  - public/script.js (include dueDate in POST, render dueDate)
-  - todoServer.js (POST validation and persistence)
-- Edit todo due date updates persisted value and display
-  - public/script.js (modal prefill + PUT payload)
-  - todoServer.js (PUT update)
-- Clear due date on edit removes due date from display
-  - public/script.js (send dueDate as ''/null)
-  - todoServer.js (clear -> delete dueDate)
-  - public/script.js (render omits dueDate)
-- Todos with due dates display formatted due date; missing due date shows nothing/neutral placeholder
-  - public/script.js (formatting and conditional rendering)
-  - public/styles.css (presentation)
-- Sort by Due date orders items by due date ascending with no-due-date items last
-  - index.html (dropdown option)
-  - public/script.js (currentSort wiring)
-  - todoServer.js (sort=dueDate comparator)
-- Invalid due date input is blocked with validation messaging
-  - public/script.js (client-side validation and inline error)
-  - todoServer.js (server-side validation)
-- API validation error for due date is surfaced using existing inline error pattern
-  - public/script.js (parse error JSON and show inline in todo modal)
+- Given I am on the login page, when I see the login form, then I can toggle "Remember me"
+  - index.html (checkbox + label)
+  - public/styles.css (layout)
+- Given I log in with "Remember me" unchecked, when I close and reopen the browser, then I am logged out
+  - todoServer.js (session cookie with no Max-Age/Expires)
+  - public/script.js (no localStorage persistence when unchecked)
+- Given I log in with "Remember me" checked, when I close and reopen the browser, then I remain logged in
+  - todoServer.js (persistent cookie with Max-Age/Expires)
+  - public/script.js (optional persisted client marker only if required)
+- Given I log out, when I reopen the browser, then I remain logged out regardless of Remember me
+  - todoServer.js (logout clears cookie and server session)
+  - public/script.js (logout clears persisted client state)
+- Given invalid login credentials, when I submit the login form, then I see an inline error message
+  - public/script.js (inline error rendering)
+  - index.html (login error container)
 
 ## 9. Handoff Summary
 - How to run: npm install -> npm start -> http://localhost:3000
 - Data contract:
-  - dueDate is optional.
-  - When present, dueDate is stored and sent as YYYY-MM-DD.
-  - Clearing dueDate is supported by sending null or empty string in PUT.
+  - Login request includes optional boolean rememberMe.
+  - rememberMe=false or missing -> server sets a session cookie (no Expires/Max-Age).
+  - rememberMe=true -> server sets a persistent cookie (Max-Age/Expires defined by policy, e.g., 30 days).
 - Key files to review:
-  - index.html (modal + sort dropdown)
-  - public/script.js (payload + rendering + inline errors)
-  - todoServer.js (validation/persistence/sort)
+  - index.html (Remember me toggle, login error container)
+  - public/script.js (login payload, persistence rules, inline errors, logout clearing)
+  - todoServer.js (cookie persistence behavior and logout clearing)
+  - public/styles.css (layout and error styling)

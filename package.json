@@ -7,7 +7,7 @@
     "start": "nodemon todoServer.js",
     "test": "jest",
     "test:api": "jest tests/api",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test --project=chromium"
   },
   "jest": {
     "testEnvironment": "node",

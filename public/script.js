@@ -156,9 +156,20 @@ function openEditModal(todo) {
 }
 
 // --- AUTH LOGIC ---
-let authToken = localStorage.getItem('token') || null;
-let currentName = localStorage.getItem('name') || null;
-let currentEmail = localStorage.getItem('email') || null;
+// Session-first, then localStorage fallback (backward compatible with legacy persisted logins)
+const getStoredAuthItem = key => sessionStorage.getItem(key) || localStorage.getItem(key);
+const AUTH_KEYS = ['token', 'name', 'email'];
+const setAuthStorage = (rememberMe, token, name, email) => {
+  const target = rememberMe ? localStorage : sessionStorage;
+  const other = rememberMe ? sessionStorage : localStorage;
+  AUTH_KEYS.forEach(k => other.removeItem(k));
+  target.setItem('token', token);
+  target.setItem('name', name);
+  target.setItem('email', email);
+};
+let authToken = getStoredAuthItem('token') || null;
+let currentName = getStoredAuthItem('name') || null;
+let currentEmail = getStoredAuthItem('email') || null;
 
 function showAuthModal(isSignup = false) {
   document.getElementById('auth-modal-title').textContent = isSignup ? 'Sign Up' : 'Login';
@@ -166,6 +177,8 @@ function showAuthModal(isSignup = false) {
   document.getElementById('auth-toggle-link').textContent = isSignup ? 'Already have an account? Login' : "Don't have an account? Sign up";
   document.getElementById('auth-error').style.display = 'none';
   document.getElementById('auth-name-field').style.display = isSignup ? '' : 'none';
+  document.getElementById('auth-remember-field').style.display = isSignup ? 'none' : '';
+  document.getElementById('auth-remember').checked = false;
   document.getElementById('auth-name').value = '';
   document.getElementById('auth-email').value = '';
   document.getElementById('auth-password').value = '';
@@ -180,13 +193,11 @@ function closeAuthModal() {
   document.getElementById('auth-modal').style.display = 'none';
   document.body.classList.remove('modal-open');
 }
-function setAuth(token, name, email) {
+function setAuth(token, name, email, rememberMe = false) {
   authToken = token;
   currentName = name;
   currentEmail = email;
-  localStorage.setItem('token', token);
-  localStorage.setItem('name', name);
-  localStorage.setItem('email', email);
+  setAuthStorage(rememberMe, token, name, email);
   document.getElementById('logout-btn').style.display = '';
   document.getElementById('add-todo-btn').style.display = '';
   document.querySelector('.outputData').style.display = '';
@@ -223,9 +234,10 @@ function clearAuth() {
   authToken = null;
   currentName = null;
   currentEmail = null;
-  localStorage.removeItem('token');
-  localStorage.removeItem('name');
-  localStorage.removeItem('email');
+  AUTH_KEYS.forEach(k => {
+    localStorage.removeItem(k);
+    sessionStorage.removeItem(k);
+  });
   document.getElementById('user-info').textContent = '';
   showAuthButtons();
 }
@@ -411,10 +423,11 @@ document.addEventListener('DOMContentLoaded', function() {
       document.getElementById('auth-error').style.display = 'block';
       return;
     }
+    const rememberMe = !isSignup && document.getElementById('auth-remember').checked;
     fetch(`${API_BASE}/${isSignup ? 'signup' : 'login'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(isSignup ? { name, email, password } : { email, password })
+      body: JSON.stringify(isSignup ? { name, email, password } : { email, password, rememberMe })
     })
       .then(resp => resp.json().then(data => ({ status: resp.status, data })))
       .then(({ status, data }) => {
@@ -424,7 +437,7 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('auth-error').textContent = 'Signup successful! Please login.';
             document.getElementById('auth-error').style.display = 'block';
           } else {
-            setAuth(data.token, data.name, data.email);
+            setAuth(data.token, data.name, data.email, rememberMe);
           }
         } else {
           document.getElementById('auth-error').textContent = data.error || 'Authentication failed.';
@@ -440,11 +453,13 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('auth-submit-btn').onclick = null;
   // Logout
   document.getElementById('logout-btn').onclick = function() {
+    const finish = () => {
+      clearAuth();
+      showAuthModal(false);
+    };
     fetchWithAuth(`${API_BASE}/logout`, { method: 'POST' })
-      .then(() => {
-        clearAuth();
-        showAuthModal(false);
-      });
+      .catch(() => {})
+      .then(finish);
   };
   // Close auth modal on outside click
   window.onclick = function(event) {
@@ -473,9 +488,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   };
   // Restore user info in header if logged in
-  const token = localStorage.getItem('token');
-  const name = localStorage.getItem('name');
-  const email = localStorage.getItem('email');
+  const token = getStoredAuthItem('token');
+  const name = getStoredAuthItem('name');
+  const email = getStoredAuthItem('email');
   if (token && name && email) {
     document.getElementById('user-info').textContent = `${name} (${email})`;
   }
