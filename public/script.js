@@ -423,10 +423,11 @@ document.addEventListener('DOMContentLoaded', function() {
       document.getElementById('auth-error').style.display = 'block';
       return;
     }
+    const rememberMe = !isSignup && document.getElementById('auth-remember').checked;
     fetch(`${API_BASE}/${isSignup ? 'signup' : 'login'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(isSignup ? { name, email, password } : { email, password })
+      body: JSON.stringify(isSignup ? { name, email, password } : { email, password, rememberMe })
     })
       .then(resp => resp.json().then(data => ({ status: resp.status, data })))
       .then(({ status, data }) => {
@@ -436,7 +437,6 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('auth-error').textContent = 'Signup successful! Please login.';
             document.getElementById('auth-error').style.display = 'block';
           } else {
-            const rememberMe = document.getElementById('auth-remember').checked;
             setAuth(data.token, data.name, data.email, rememberMe);
           }
         } else {
