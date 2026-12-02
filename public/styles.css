@@ -368,6 +368,23 @@ html, body {
   font-size: 0.95em;
 }
 
+/* Remember me row in login modal */
+.remember-row {
+  margin: 0.4em 0 0.2em 0;
+  font-size: 0.95em;
+  color: #555;
+}
+.remember-row label {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  cursor: pointer;
+}
+.remember-row input[type="checkbox"] {
+  margin: 0;
+  cursor: pointer;
+}
+
 /* Custom modern toggle switch for completed */
 #completed-checkbox-field {
   display: flex !important;
