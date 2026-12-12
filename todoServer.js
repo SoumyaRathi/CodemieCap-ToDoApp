@@ -90,6 +90,21 @@ function validateTodoInput(todo) {
   return true;
 }
 
+const ALLOWED_PRIORITIES = ['Low', 'Medium', 'High'];
+
+// Validates an optional priority (case-insensitive). Returns { provided, valid, value } with canonical casing.
+function normalizePriority(input) {
+  if (input === undefined) return { provided: false };
+  if (typeof input !== 'string') return { provided: true, valid: false };
+  const trimmed = input.trim();
+  const match = ALLOWED_PRIORITIES.find(p => p.toLowerCase() === trimmed.toLowerCase());
+  if (!match) return { provided: true, valid: false };
+  return { provided: true, valid: true, value: match };
+}
+
+// Legacy todos without a stored priority behave as Medium.
+const getEffectivePriority = (t) => (t.priority ? t.priority : 'Medium');
+
 // Parses an optional dueDate. Returns { provided, clear, valid, value }.
 function parseDueDate(input) {
   if (input === undefined) return { provided: false };
@@ -179,6 +194,9 @@ app.get('/todos', requireAuth, (req, res) => {
   }
   if (filter === 'completed') todos = todos.filter(t => t.completed);
   if (filter === 'active') todos = todos.filter(t => !t.completed);
+  if (filter === 'high') todos = todos.filter(t => getEffectivePriority(t) === 'High');
+  if (filter === 'medium') todos = todos.filter(t => getEffectivePriority(t) === 'Medium');
+  if (filter === 'low') todos = todos.filter(t => getEffectivePriority(t) === 'Low');
   if (sort === 'title') todos = todos.sort((a, b) => a.title.localeCompare(b.title));
   if (sort === 'createdAt') todos = todos.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   if (sort === 'updatedAt') todos = todos.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
@@ -191,6 +209,14 @@ app.get('/todos', requireAuth, (req, res) => {
       }
       if (a.dueDate) return -1;
       if (b.dueDate) return 1;
+      return a.id - b.id;
+    });
+  }
+  if (sort === 'priority') {
+    const rank = (p) => (p === 'High' ? 3 : p === 'Medium' ? 2 : 1);
+    todos = todos.sort((a, b) => {
+      const diff = rank(getEffectivePriority(b)) - rank(getEffectivePriority(a));
+      if (diff !== 0) return diff;
       return a.id - b.id;
     });
   }
@@ -217,12 +243,18 @@ app.post('/todos', requireAuth, (req, res) => {
   if (due.provided && !due.valid) {
     return res.status(400).json({ error: 'Invalid dueDate. Expected a valid date in YYYY-MM-DD format.', field: 'dueDate' });
   }
+  const pr = normalizePriority(req.body.priority);
+  if (pr.provided && !pr.valid) {
+    return res.status(400).json({ error: 'Invalid priority. Expected Low, Medium, or High.', field: 'priority' });
+  }
+  const priority = pr.provided ? pr.value : 'Medium';
   const newTodo = {
     id: todos.length > 0 ? todos[todos.length - 1].id + 1 : 1,
     userId: req.userId,
     title,
     description,
     completed: !!completed,
+    priority,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -245,6 +277,10 @@ app.put('/todos/:id', requireAuth, (req, res) => {
     if (due.provided && !due.valid) {
       return res.status(400).json({ error: 'Invalid dueDate. Expected a valid date in YYYY-MM-DD format.', field: 'dueDate' });
     }
+    const pr = normalizePriority(req.body.priority);
+    if (pr.provided && !pr.valid) {
+      return res.status(400).json({ error: 'Invalid priority. Expected Low, Medium, or High.', field: 'priority' });
+    }
     const updatedTodo = {
       ...todos[todoIndex],
       title,
@@ -252,6 +288,7 @@ app.put('/todos/:id', requireAuth, (req, res) => {
       completed: !!completed,
       updatedAt: new Date().toISOString(),
     };
+    if (pr.provided) updatedTodo.priority = pr.value;
     if (due.clear) delete updatedTodo.dueDate;
     else if (due.value) updatedTodo.dueDate = due.value;
     if (!validateTodoInput(updatedTodo)) {
