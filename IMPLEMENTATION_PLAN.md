@@ -1,172 +1,147 @@
 # ToDoApp - Implementation Plan
 
 ## 1. Overview
-This plan implements CAP-7: add a "Remember me" toggle to the login flow to control session persistence. Scope covers:
-- UI: add a Remember me checkbox to the login form and provide clear UX text.
-- Client: send rememberMe to the API during login, persist auth state accordingly (session-only vs persistent).
-- API: accept rememberMe, set session cookie expiration behavior (session cookie when off, persistent cookie when on).
-- Logout: ensure logout clears both session and persistent auth.
-- Error handling: surface login errors inline without breaking existing flows.
+This plan implements CAP-8: add a "Remember me" toggle on Login to control session persistence. The current app uses an auth token stored in localStorage plus a server-side sessions.json mapping (token -> userId). To support non-persistent sessions, we will store auth in sessionStorage when Remember me is OFF, and in localStorage when Remember me is ON.
 
-No production refactors beyond what is necessary to support rememberMe are planned.
+Scope is limited to adding the toggle, sending the value to the backend, and adjusting client persistence behavior. No production code is written in this phase.
 
 ## 2. Inputs & Traceability
-- Story key: CAP-7
-- Story URL: https://soumyarathi57.atlassian.net/browse/CAP-7
-- Story summary: Add Remember me toggle to control session persistence on login
+- Story key: CAP-8
+- Story URL: https://soumyarathi57.atlassian.net/browse/CAP-8
+- Summary: Add "Remember me" toggle to control session persistence on login
 
 ## 3. Planned File Edits (real repo paths only)
 - index.html
-  - Add Remember me checkbox to login UI (id="remember-me").
-  - Add inline login error region if not already present (e.g., div id="login-error").
-  - Ensure label and helper text clarify behavior.
+  - Add a "Remember me" checkbox/toggle control inside the Login modal form (Login mode only).
 - public/script.js
-  - Read rememberMe value on login submit and include in login request payload.
-  - Handle auth persistence differences:
-    - If rememberMe is enabled, rely on persistent cookie and/or persist minimal client state as needed.
-    - If rememberMe is disabled, avoid persisting tokens/user info in localStorage; use session-only storage if needed.
-  - Ensure logout clears any persisted state and refreshes UI correctly.
-  - Implement consistent inline error rendering for login failures.
+  - Send rememberMe in the login request payload.
+  - Persist auth in sessionStorage vs localStorage based on rememberMe.
+  - Update bootstrap logic (initial token read) and clearAuth to consider both storages.
 - public/styles.css
-  - Style Remember me row to align with existing login controls.
-  - Style inline login error message (consistent with existing error patterns).
+  - Style the Remember me control in the auth modal.
 - todoServer.js
-  - Update POST /login (or existing auth endpoint) to accept rememberMe.
-  - Set cookie attributes based on rememberMe:
-    - rememberMe=false -> session cookie (no Expires/Max-Age)
-    - rememberMe=true -> persistent cookie (set Max-Age/Expires per policy)
-  - Ensure secure defaults: HttpOnly, SameSite, Secure in production.
-  - Update logout endpoint to clear cookie regardless of persistence mode.
+  - Accept rememberMe on POST /login (optional boolean) without breaking existing clients.
+  - Ensure invalid credentials do not create server session regardless of toggle.
 
 ## 4. Work Breakdown (outcome mapped to real files)
+- UI control for Remember me on Login
+  - index.html
+    - Add checkbox input with id auth-remember and label "Remember me".
+    - Show only when auth modal is in Login mode (not Signup).
+  - public/styles.css
+    - Add styles for a checkbox row within the auth modal (spacing, alignment).
 
-### 4.1 Add Remember me toggle to login UI
-Outcome: Users can opt in/out of session persistence at login time.
-- index.html
-  - Add checkbox input with id="remember-me" and name="rememberMe".
-  - Add label text: "Remember me".
-  - Add helper text: "If unchecked, you will be logged out when the browser is closed." (or similar).
-  - Add inline error container for login (if missing): div id="login-error" with default hidden state.
+- Client login payload includes rememberMe
+  - public/script.js
+    - In auth-form onsubmit, when isSignup is false, read auth-remember.checked and include rememberMe in POST /login body.
 
-### 4.2 Send rememberMe to API and implement persistence behavior in client
-Outcome: Client behavior respects the Remember me setting and remains compatible with cookie-based sessions.
-- public/script.js
-  - login submit handler:
-    - Read checkbox state: const rememberMe = document.getElementById('remember-me').checked
-    - Include rememberMe in request body: { username, password, rememberMe }
-  - Auth state handling:
-    - Prefer server-managed cookie sessions as source of truth.
-    - If current app stores any auth indicator client-side, gate persistence:
-      - rememberMe=true -> allow localStorage (only if required by existing app logic)
-      - rememberMe=false -> use sessionStorage or in-memory state; ensure nothing auth-related is written to localStorage
-  - On page load:
-    - If existing code auto-restores session from localStorage, modify to only do so when that state was created with rememberMe=true.
-    - Alternatively, remove auto-restore logic and rely on server /me endpoint (if present) to determine logged-in state.
-  - Error handling:
-    - If login response is non-OK, parse JSON and show inline message in #login-error.
-    - Clear #login-error on successful login and on form changes.
+- Client persistence behavior
+  - public/script.js
+    - Refactor setAuth(token, name, email) to accept rememberMe (or store rememberMe in a variable read at submit).
+    - If rememberMe true:
+      - Write token/name/email to localStorage.
+      - Remove token/name/email from sessionStorage.
+    - If rememberMe false (default):
+      - Write token/name/email to sessionStorage.
+      - Remove token/name/email from localStorage.
+    - Bootstrap logic on page load:
+      - Determine active token/name/email by checking sessionStorage and localStorage in a fixed precedence order.
+      - Maintain backward compatibility: if localStorage has old token from previous versions, continue to honor it.
+    - clearAuth() should remove auth data from BOTH storages.
 
-### 4.3 Server sets session cookie persistence based on rememberMe
-Outcome: The server controls whether auth survives browser restart.
-- todoServer.js
-  - POST /login:
-    - Parse rememberMe from request body; default to false if missing.
-    - Validate rememberMe is boolean-like; coerce safely (true/false).
-    - When setting auth cookie:
-      - rememberMe=false -> set cookie without Max-Age/Expires (session cookie)
-      - rememberMe=true -> set cookie with Max-Age (e.g., 30 days) or Expires date
-    - Use consistent cookie options:
-      - httpOnly: true
-      - sameSite: 'lax' (or existing choice)
-      - secure: true in production (behind HTTPS), keep existing behavior for localhost
-      - path: '/'
-  - POST /logout (or existing endpoint):
-    - Clear cookie using same cookie name/path and set expiration in the past.
-    - Also clear server-side session if applicable.
-
-### 4.4 Ensure logout and session transitions behave correctly
-Outcome: Logging out always ends the session and removes persisted auth where applicable.
-- public/script.js
-  - logout handler:
-    - Call logout endpoint.
-    - Clear any persisted client state (localStorage/sessionStorage keys used by app).
-    - Reset UI to logged-out state.
-- todoServer.js
-  - Ensure logout invalidates server session and clears cookie regardless of rememberMe.
+- Server receives rememberMe and remains backward compatible
+  - todoServer.js
+    - Update /login to parse { email, password, rememberMe }.
+    - Do not require rememberMe (missing field behaves like rememberMe=false).
+    - Optionally store session metadata in sessions.json as an object, e.g. { userId, rememberMe, createdAt } (future cleanup); if done, update getUserIdFromToken to support both the legacy value (number) and the new object shape.
 
 ## 5. Implementation Sequence
-1. index.html
-   - Add Remember me checkbox and label.
-   - Add/confirm inline login error container.
-2. public/styles.css
-   - Style Remember me row and login error message.
-3. public/script.js
-   - Add rememberMe to login payload.
-   - Implement persistence rules (avoid localStorage when rememberMe is off).
-   - Add inline login error rendering and clearing behavior.
-   - Ensure logout clears any persisted state.
-4. todoServer.js
-   - Accept rememberMe in login endpoint.
-   - Set cookie expiration based on rememberMe.
-   - Ensure logout clears cookie and server session.
+1. Backend: todoServer.js
+   - Extend POST /login handler to accept rememberMe (optional).
+   - Decide sessions.json representation:
+     - Option A (lowest risk): keep sessions[token] = userId, ignore rememberMe server-side for now.
+     - Option B (future-proof): sessions[token] = { userId, rememberMe, createdAt } and make getUserIdFromToken backward compatible.
+
+2. Frontend markup: index.html
+   - Add a Remember me checkbox row to the auth modal form.
+   - Ensure it is only shown in Login mode.
+
+3. Frontend behavior: public/script.js
+   - showAuthModal(isSignup): ensure remember checkbox visibility toggles correctly; default unchecked for Login.
+   - auth-form onsubmit:
+     - For Login, include rememberMe in request body.
+     - On success, call setAuth with rememberMe so storage choice is applied.
+
+4. Auth storage refactor: public/script.js
+   - Implement helper(s): readAuthFromStorage(), writeAuthToStorage(storage), clearAuthFromStorage().
+   - Update initial authToken/currentName/currentEmail assignment to check sessionStorage and localStorage per chosen precedence.
+   - Update clearAuth to remove from both storages.
+
+5. Styling: public/styles.css
+   - Add styles for the Remember me checkbox row so it matches existing modal layout.
 
 ## 6. QA Sequence
-Manual QA (browser):
-1. Login with Remember me unchecked
-   - Verify login succeeds.
-   - Close the browser completely and reopen -> verify user is logged out (session not persisted).
-2. Login with Remember me checked
-   - Verify login succeeds.
-   - Close the browser completely and reopen -> verify user remains logged in (session persisted).
-3. Toggle behavior
-   - Login with Remember me checked, then logout -> verify user is logged out and remains logged out after restart.
-   - Login with Remember me unchecked, verify no auth state is written to localStorage (devtools -> Application -> Storage).
-4. Error handling
-   - Attempt login with invalid credentials -> verify inline error message in login area.
-   - Fix credentials and login -> verify error clears.
-5. Regression checks
-   - Verify existing todo CRUD flows still work after login.
-   - Verify sorting/filtering and other UI states are unchanged.
-6. Cookie validation (devtools)
-   - When Remember me unchecked -> verify auth cookie has no Expires/Max-Age (session cookie).
-   - When Remember me checked -> verify auth cookie has Expires/Max-Age set.
-   - Verify cookie attributes match existing security settings.
+- UI
+  - Login modal shows Remember me in Login mode.
+  - Signup modal does not show Remember me.
+  - Default is unchecked.
+  - User can toggle checkbox before submit.
+
+- Persistence behavior
+  - Remember me OFF:
+    - Login successfully.
+    - Refresh page -> still logged in.
+    - Close browser and reopen -> should be logged out (sessionStorage cleared).
+  - Remember me ON:
+    - Login successfully.
+    - Close browser and reopen -> should remain logged in (localStorage retained).
+
+- API / security
+  - Inspect login request payload includes rememberMe boolean.
+  - Invalid credentials:
+    - No token is stored in localStorage or sessionStorage.
+    - sessions.json is not modified.
+  - Authorization rules unchanged:
+    - /todos still requires Authorization token.
 
 ## 7. Risks / Mitigations
-- Risk: Existing app may rely on localStorage auth markers and break if removed.
-  - Mitigation: Preserve existing mechanism but gate it behind rememberMe=true; use sessionStorage or in-memory fallback for rememberMe=false.
-- Risk: Cookie options mismatch when clearing cookie on logout (path/sameSite/secure), causing cookie to persist.
-  - Mitigation: Use a single helper to set/clear cookies with consistent name and options; ensure logout uses identical path.
-- Risk: Localhost HTTP prevents Secure cookies, affecting persistence testing.
-  - Mitigation: Keep secure:false for localhost if currently used, secure:true only in production; document expected dev behavior.
-- Risk: Users expect Remember me to persist across tabs but not across restarts when off.
-  - Mitigation: Rely on session cookie behavior; avoid localStorage when rememberMe is off.
+- Risk: Both storages have tokens (stale vs current), causing unexpected auth state.
+  - Mitigation: On successful login, always clear the non-selected storage. On logout and 401, clear both.
+
+- Risk: sessions.json has no expiry and can grow indefinitely.
+  - Mitigation: Keep scope to client-side persistence. Optionally record createdAt/rememberMe for later cleanup but do not add cleanup logic in this story.
+
+- Risk: Users already logged in with legacy localStorage token may be unexpectedly logged out after upgrade.
+  - Mitigation: Bootstrap logic should continue to honor an existing localStorage token even if Remember me defaults to OFF.
 
 ## 8. Acceptance Criteria (Gherkin) mapping
-- Given I am on the login page, when I see the login form, then I can toggle "Remember me"
-  - index.html (checkbox + label)
-  - public/styles.css (layout)
-- Given I log in with "Remember me" unchecked, when I close and reopen the browser, then I am logged out
-  - todoServer.js (session cookie with no Max-Age/Expires)
-  - public/script.js (no localStorage persistence when unchecked)
-- Given I log in with "Remember me" checked, when I close and reopen the browser, then I remain logged in
-  - todoServer.js (persistent cookie with Max-Age/Expires)
-  - public/script.js (optional persisted client marker only if required)
-- Given I log out, when I reopen the browser, then I remain logged out regardless of Remember me
-  - todoServer.js (logout clears cookie and server session)
-  - public/script.js (logout clears persisted client state)
-- Given invalid login credentials, when I submit the login form, then I see an inline error message
-  - public/script.js (inline error rendering)
-  - index.html (login error container)
+- Default is non-persistent session
+  - index.html: remember checkbox unchecked by default
+  - public/script.js: default storage path uses sessionStorage
+
+- Remember me enabled creates persistent session
+  - public/script.js: when rememberMe true, store auth in localStorage
+
+- Remember me disabled does not persist after browser close
+  - public/script.js: when rememberMe false, store auth in sessionStorage only
+
+- Remember me value is sent to backend
+  - public/script.js: include rememberMe in POST /login
+  - todoServer.js: accept rememberMe field without breaking
+
+- Invalid credentials do not create session regardless of toggle
+  - todoServer.js: only generate token and write sessions.json after successful credential check
+  - public/script.js: only call setAuth on HTTP 200
+
+- Toggle state can be changed before submit
+  - index.html/public/script.js: checkbox read at submit time
+
+- Remember me does not affect authorization rules
+  - todoServer.js: requireAuth continues to validate Authorization token via sessions.json
 
 ## 9. Handoff Summary
-- How to run: npm install -> npm start -> http://localhost:3000
-- Data contract:
-  - Login request includes optional boolean rememberMe.
-  - rememberMe=false or missing -> server sets a session cookie (no Expires/Max-Age).
-  - rememberMe=true -> server sets a persistent cookie (Max-Age/Expires defined by policy, e.g., 30 days).
-- Key files to review:
-  - index.html (Remember me toggle, login error container)
-  - public/script.js (login payload, persistence rules, inline errors, logout clearing)
-  - todoServer.js (cookie persistence behavior and logout clearing)
-  - public/styles.css (layout and error styling)
+- Add Remember me checkbox to Login modal.
+- Send rememberMe to backend on login.
+- Store auth in sessionStorage (default) or localStorage (persistent) based on toggle.
+- Clear both storages on logout and 401 to prevent stale auth.
+- Backend remains backward compatible; optional future enhancement to add session expiry cleanup.
