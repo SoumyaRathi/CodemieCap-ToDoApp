@@ -33,6 +33,7 @@ function clearTodoModalError() {
   el.textContent = '';
   el.style.display = 'none';
   document.getElementById('edit-due-date').classList.remove('input-error');
+  document.getElementById('edit-priority').classList.remove('input-error');
 }
 
 function showTodoModalError(message, field) {
@@ -40,6 +41,7 @@ function showTodoModalError(message, field) {
   el.textContent = message;
   el.style.display = 'block';
   document.getElementById('edit-due-date').classList.toggle('input-error', field === 'dueDate');
+  document.getElementById('edit-priority').classList.toggle('input-error', field === 'priority');
 }
 
 function formatDueDate(dueDate) {
@@ -49,7 +51,7 @@ function formatDueDate(dueDate) {
 function fetchAndRenderTodos() {
   if (!checkAuth()) return;
   setLoading(true);
-  let url = `${API_BASE}/todos?filter=${currentFilter !== 'all' ? currentFilter : ''}&sort=${currentSort}`;
+  let url = `${API_BASE}/todos?filter=${encodeURIComponent(currentFilter)}&sort=${encodeURIComponent(currentSort)}`;
   if (currentSearch) url += `&search=${encodeURIComponent(currentSearch)}`;
   fetchWithAuth(url)
     .then(resp => {
@@ -134,7 +136,7 @@ function openCreateModal() {
   document.getElementById('edit-title').value = '';
   document.getElementById('edit-desc').value = '';
   document.getElementById('edit-due-date').value = '';
-  document.getElementById('edit-priority').value = 'Medium';
+  document.getElementById('edit-priority').value = '';
   clearTodoModalError();
   document.getElementById('edit-completed').checked = false;
   document.getElementById('completed-checkbox-field').style.display = 'none';
@@ -270,7 +272,7 @@ function fetchWithAuth(url, options = {}) {
 function fetchAndRenderTodos() {
   if (!checkAuth()) return;
   setLoading(true);
-  let url = `${API_BASE}/todos?filter=${currentFilter !== 'all' ? currentFilter : ''}&sort=${currentSort}`;
+  let url = `${API_BASE}/todos?filter=${encodeURIComponent(currentFilter)}&sort=${encodeURIComponent(currentSort)}`;
   if (currentSearch) url += `&search=${encodeURIComponent(currentSearch)}`;
   fetchWithAuth(url)
     .then(resp => {
@@ -316,8 +318,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const isUpdate = isEditMode && editingTodoId;
     const url = isUpdate ? `${API_BASE}/todos/${editingTodoId}` : `${API_BASE}/todos`;
     const payload = isUpdate
-      ? { title, description, completed, dueDate, priority }
-      : { title, description, completed: false, dueDate, priority };
+      ? { title, description, completed, dueDate, priority: priority || undefined }
+      : { title, description, completed: false, dueDate, priority: priority || undefined };
     let saved = false;
     setLoading(true);
     fetchWithAuth(url, {

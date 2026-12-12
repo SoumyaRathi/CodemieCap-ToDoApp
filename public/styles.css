@@ -350,7 +350,8 @@ html, body {
   padding: 0 0.3em;
   font-weight: 600;
 }
-.input-field input.input-error {
+.input-field input.input-error,
+.input-field select.input-error {
   border: 1px solid #c00;
 }
 .input-field label {
