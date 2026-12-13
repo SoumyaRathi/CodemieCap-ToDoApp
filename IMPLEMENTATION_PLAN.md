@@ -1,172 +1,139 @@
 # ToDoApp - Implementation Plan
 
 ## 1. Overview
-This plan implements CAP-7: add a "Remember me" toggle to the login flow to control session persistence. Scope covers:
-- UI: add a Remember me checkbox to the login form and provide clear UX text.
-- Client: send rememberMe to the API during login, persist auth state accordingly (session-only vs persistent).
-- API: accept rememberMe, set session cookie expiration behavior (session cookie when off, persistent cookie when on).
-- Logout: ensure logout clears both session and persistent auth.
-- Error handling: surface login errors inline without breaking existing flows.
+This plan implements CAP-13 by adding a Todo priority field with allowed values Low/Medium/High, including:
+- Create/edit support in the modal UI
+- Server-side validation (reject invalid priority values)
+- Filter by High priority
+- Sort by priority (High -> Medium -> Low)
+- Backward compatibility: existing todos without priority treated as Medium
 
-No production refactors beyond what is necessary to support rememberMe are planned.
-
-## 2. Inputs & Traceability
-- Story key: CAP-7
-- Story URL: https://soumyarathi57.atlassian.net/browse/CAP-7
-- Story summary: Add Remember me toggle to control session persistence on login
+## 2. Inputs & Traceability (Story key and URL)
+- Story key: CAP-13
+- Story title: Add Todo Priority field (Low/Medium/High) with sorting and filtering
+- Story URL: https://soumyarathi57.atlassian.net/browse/CAP-13
 
 ## 3. Planned File Edits (real repo paths only)
-- index.html
-  - Add Remember me checkbox to login UI (id="remember-me").
-  - Add inline login error region if not already present (e.g., div id="login-error").
-  - Ensure label and helper text clarify behavior.
-- public/script.js
-  - Read rememberMe value on login submit and include in login request payload.
-  - Handle auth persistence differences:
-    - If rememberMe is enabled, rely on persistent cookie and/or persist minimal client state as needed.
-    - If rememberMe is disabled, avoid persisting tokens/user info in localStorage; use session-only storage if needed.
-  - Ensure logout clears any persisted state and refreshes UI correctly.
-  - Implement consistent inline error rendering for login failures.
-- public/styles.css
-  - Style Remember me row to align with existing login controls.
-  - Style inline login error message (consistent with existing error patterns).
 - todoServer.js
-  - Update POST /login (or existing auth endpoint) to accept rememberMe.
-  - Set cookie attributes based on rememberMe:
-    - rememberMe=false -> session cookie (no Expires/Max-Age)
-    - rememberMe=true -> persistent cookie (set Max-Age/Expires per policy)
-  - Ensure secure defaults: HttpOnly, SameSite, Secure in production.
-  - Update logout endpoint to clear cookie regardless of persistence mode.
+- public/script.js
+- index.html
+- public/styles.css
+- todos.json (seed/backward-compat verification only; no manual edits required)
 
 ## 4. Work Breakdown (outcome mapped to real files)
-
-### 4.1 Add Remember me toggle to login UI
-Outcome: Users can opt in/out of session persistence at login time.
-- index.html
-  - Add checkbox input with id="remember-me" and name="rememberMe".
-  - Add label text: "Remember me".
-  - Add helper text: "If unchecked, you will be logged out when the browser is closed." (or similar).
-  - Add inline error container for login (if missing): div id="login-error" with default hidden state.
-
-### 4.2 Send rememberMe to API and implement persistence behavior in client
-Outcome: Client behavior respects the Remember me setting and remains compatible with cookie-based sessions.
-- public/script.js
-  - login submit handler:
-    - Read checkbox state: const rememberMe = document.getElementById('remember-me').checked
-    - Include rememberMe in request body: { username, password, rememberMe }
-  - Auth state handling:
-    - Prefer server-managed cookie sessions as source of truth.
-    - If current app stores any auth indicator client-side, gate persistence:
-      - rememberMe=true -> allow localStorage (only if required by existing app logic)
-      - rememberMe=false -> use sessionStorage or in-memory state; ensure nothing auth-related is written to localStorage
-  - On page load:
-    - If existing code auto-restores session from localStorage, modify to only do so when that state was created with rememberMe=true.
-    - Alternatively, remove auto-restore logic and rely on server /me endpoint (if present) to determine logged-in state.
-  - Error handling:
-    - If login response is non-OK, parse JSON and show inline message in #login-error.
-    - Clear #login-error on successful login and on form changes.
-
-### 4.3 Server sets session cookie persistence based on rememberMe
-Outcome: The server controls whether auth survives browser restart.
-- todoServer.js
-  - POST /login:
-    - Parse rememberMe from request body; default to false if missing.
-    - Validate rememberMe is boolean-like; coerce safely (true/false).
-    - When setting auth cookie:
-      - rememberMe=false -> set cookie without Max-Age/Expires (session cookie)
-      - rememberMe=true -> set cookie with Max-Age (e.g., 30 days) or Expires date
-    - Use consistent cookie options:
-      - httpOnly: true
-      - sameSite: 'lax' (or existing choice)
-      - secure: true in production (behind HTTPS), keep existing behavior for localhost
-      - path: '/'
-  - POST /logout (or existing endpoint):
-    - Clear cookie using same cookie name/path and set expiration in the past.
-    - Also clear server-side session if applicable.
-
-### 4.4 Ensure logout and session transitions behave correctly
-Outcome: Logging out always ends the session and removes persisted auth where applicable.
-- public/script.js
-  - logout handler:
-    - Call logout endpoint.
-    - Clear any persisted client state (localStorage/sessionStorage keys used by app).
-    - Reset UI to logged-out state.
-- todoServer.js
-  - Ensure logout invalidates server session and clears cookie regardless of rememberMe.
+- Add priority field to todo create/update flows (default Medium) -> todoServer.js
+- Validate priority values; reject invalid values with 400 -> todoServer.js
+- Implement sort=priority (High -> Medium -> Low) -> todoServer.js
+- Implement filter=high and keep filter=all as no priority filtering -> todoServer.js
+- Add priority selector to Add/Edit modal; include in POST/PUT payloads -> index.html, public/script.js
+- Display priority in each todo card -> public/script.js, public/styles.css
+- Backward compatibility: treat missing priority as Medium in UI and API logic -> todoServer.js, public/script.js
 
 ## 5. Implementation Sequence
-1. index.html
-   - Add Remember me checkbox and label.
-   - Add/confirm inline login error container.
-2. public/styles.css
-   - Style Remember me row and login error message.
-3. public/script.js
-   - Add rememberMe to login payload.
-   - Implement persistence rules (avoid localStorage when rememberMe is off).
-   - Add inline login error rendering and clearing behavior.
-   - Ensure logout clears any persisted state.
-4. todoServer.js
-   - Accept rememberMe in login endpoint.
-   - Set cookie expiration based on rememberMe.
-   - Ensure logout clears cookie and server session.
+1) Backend: schema helpers and validation (todoServer.js)
+- Add a parsePriority(input) helper:
+  - If undefined: { provided:false }
+  - If string and case-insensitively equals low/medium/high: normalize to canonical "Low"/"Medium"/"High"
+  - Else: { provided:true, valid:false }
+- Update validateTodoInput(todo):
+  - Keep existing title/description/completed checks
+  - Add: if todo.priority is present, it must be one of Low/Medium/High
+
+2) Backend: create/update behavior (todoServer.js)
+- POST /todos:
+  - Read priority from req.body.priority
+  - If provided and invalid -> 400 { error: "Invalid priority. Expected one of Low, Medium, High.", field:"priority" }
+  - Else set newTodo.priority = normalized value OR default "Medium"
+- PUT /todos/:id:
+  - If priority is provided and invalid -> 400 with same payload
+  - If provided and valid -> set updatedTodo.priority
+  - If omitted -> keep existing priority
+  - Ensure that if existing todo has no priority, treat as "Medium" for response/sort/filter logic
+- Signup default todo:
+  - Add priority: "Medium" to the seeded welcome todo
+
+3) Backend: filtering and sorting (todoServer.js)
+- Filtering:
+  - Extend current single-select filter behavior by adding: if filter === "high" then keep only todos where (todo.priority || "Medium") === "High"
+  - Keep existing "completed" and "active" filters unchanged
+- Sorting:
+  - Add sort === "priority" branch:
+    - Use rank map: { High:3, Medium:2, Low:1 }
+    - Sort descending by rank, tie-breaker by id asc (stable and deterministic)
+
+4) Frontend: UI controls (index.html)
+- Add filter option for High priority in the filter dropdown (value="high")
+- Add sort option "Sort by Priority" in sort dropdown (value="priority")
+- Add a Priority select field in the Add/Edit modal:
+  - id="edit-priority"
+  - options Low/Medium/High
+  - default selected Medium
+
+5) Frontend: payload wiring and rendering (public/script.js)
+- Modal behavior:
+  - openCreateModal(): set edit-priority to "Medium"
+  - openEditModal(todo): set edit-priority to todo.priority || "Medium"
+- Form submit wiring:
+  - Read priority from edit-priority
+  - Create: POST body includes { title, description, completed:false, priority }
+  - Edit: PUT body includes { title, description, completed, priority }
+- Rendering:
+  - In renderTodos(): show a priority badge/chip (element.priority || "Medium")
+
+6) Styling (public/styles.css)
+- Add .priority-badge base style and variants:
+  - .priority-high (more prominent)
+  - .priority-medium
+  - .priority-low
+- Ensure badge placement does not overlap status badge on small screens
 
 ## 6. QA Sequence
-Manual QA (browser):
-1. Login with Remember me unchecked
-   - Verify login succeeds.
-   - Close the browser completely and reopen -> verify user is logged out (session not persisted).
-2. Login with Remember me checked
-   - Verify login succeeds.
-   - Close the browser completely and reopen -> verify user remains logged in (session persisted).
-3. Toggle behavior
-   - Login with Remember me checked, then logout -> verify user is logged out and remains logged out after restart.
-   - Login with Remember me unchecked, verify no auth state is written to localStorage (devtools -> Application -> Storage).
-4. Error handling
-   - Attempt login with invalid credentials -> verify inline error message in login area.
-   - Fix credentials and login -> verify error clears.
-5. Regression checks
-   - Verify existing todo CRUD flows still work after login.
-   - Verify sorting/filtering and other UI states are unchanged.
-6. Cookie validation (devtools)
-   - When Remember me unchecked -> verify auth cookie has no Expires/Max-Age (session cookie).
-   - When Remember me checked -> verify auth cookie has Expires/Max-Age set.
-   - Verify cookie attributes match existing security settings.
+Manual QA (UI):
+1) Start app: npm install, npm start, open http://localhost:3000
+2) Login
+3) Create todo without changing priority -> should be Medium
+4) Create todos with High and Low priorities -> should display correctly
+5) Edit a todo and change its priority -> should persist after refresh
+6) Filter dropdown: select High -> list contains only High priority todos
+7) Filter dropdown: select All -> list contains all priorities
+8) Sort dropdown: select Sort by Priority -> ordering High -> Medium -> Low
+
+API QA (curl/Postman):
+- Invalid priority create:
+  - POST /todos with priority="Urgent" -> 400 and field="priority"
+- Backward compatibility:
+  - Existing todos without priority should behave as Medium in list, sort, and rendering
 
 ## 7. Risks / Mitigations
-- Risk: Existing app may rely on localStorage auth markers and break if removed.
-  - Mitigation: Preserve existing mechanism but gate it behind rememberMe=true; use sessionStorage or in-memory fallback for rememberMe=false.
-- Risk: Cookie options mismatch when clearing cookie on logout (path/sameSite/secure), causing cookie to persist.
-  - Mitigation: Use a single helper to set/clear cookies with consistent name and options; ensure logout uses identical path.
-- Risk: Localhost HTTP prevents Secure cookies, affecting persistence testing.
-  - Mitigation: Keep secure:false for localhost if currently used, secure:true only in production; document expected dev behavior.
-- Risk: Users expect Remember me to persist across tabs but not across restarts when off.
-  - Mitigation: Rely on session cookie behavior; avoid localStorage when rememberMe is off.
+- Risk: filter parameter is single-select (active/completed/high) and cannot combine states.
+  - Mitigation: keep single-select semantics and ensure UI feedback shows current filter clearly.
+- Risk: existing todos.json items have no priority.
+  - Mitigation: always use (todo.priority || "Medium") for filter/sort/render; optionally set priority on write during edit.
+- Risk: client sends different casing.
+  - Mitigation: normalize server-side to canonical values.
 
 ## 8. Acceptance Criteria (Gherkin) mapping
-- Given I am on the login page, when I see the login form, then I can toggle "Remember me"
-  - index.html (checkbox + label)
-  - public/styles.css (layout)
-- Given I log in with "Remember me" unchecked, when I close and reopen the browser, then I am logged out
-  - todoServer.js (session cookie with no Max-Age/Expires)
-  - public/script.js (no localStorage persistence when unchecked)
-- Given I log in with "Remember me" checked, when I close and reopen the browser, then I remain logged in
-  - todoServer.js (persistent cookie with Max-Age/Expires)
-  - public/script.js (optional persisted client marker only if required)
-- Given I log out, when I reopen the browser, then I remain logged out regardless of Remember me
-  - todoServer.js (logout clears cookie and server session)
-  - public/script.js (logout clears persisted client state)
-- Given invalid login credentials, when I submit the login form, then I see an inline error message
-  - public/script.js (inline error rendering)
-  - index.html (login error container)
+- Default priority is Medium for new todos
+  - todoServer.js POST /todos default; public/script.js openCreateModal sets Medium
+- User can set priority when creating a todo
+  - index.html priority select; public/script.js includes priority in POST
+- User can change priority when editing a todo
+  - public/script.js openEditModal preselect + PUT payload; todoServer.js updates
+- Filter by High priority
+  - index.html filter option value=high; todoServer.js filter=high
+- Filter All shows all priorities
+  - existing filter=all behavior (no priority filtering)
+- Sort by priority orders High before Medium before Low
+  - index.html sort option value=priority; todoServer.js sort=priority rank map
+- Invalid priority value is rejected
+  - todoServer.js returns 400 with field="priority"
+- Existing todos without priority are treated as Medium
+  - todoServer.js and public/script.js use priority || "Medium"
 
 ## 9. Handoff Summary
-- How to run: npm install -> npm start -> http://localhost:3000
-- Data contract:
-  - Login request includes optional boolean rememberMe.
-  - rememberMe=false or missing -> server sets a session cookie (no Expires/Max-Age).
-  - rememberMe=true -> server sets a persistent cookie (Max-Age/Expires defined by policy, e.g., 30 days).
-- Key files to review:
-  - index.html (Remember me toggle, login error container)
-  - public/script.js (login payload, persistence rules, inline errors, logout clearing)
-  - todoServer.js (cookie persistence behavior and logout clearing)
-  - public/styles.css (layout and error styling)
+- This branch contains planning only (no production code).
+- Primary changes will be in:
+  - todoServer.js for validation + API filter/sort
+  - public/script.js and index.html for UI and payload wiring
+  - public/styles.css for priority badge styling
+- Backward compatibility is required: missing priority is treated as Medium.
