@@ -209,8 +209,10 @@ app.post('/password-reset/request', (req, res) => {
   const now = Date.now();
   const tokens = readPasswordResetTokens();
   Object.keys(tokens).forEach(t => {
-    const exp = new Date(tokens[t].expiresAt).getTime();
-    if (!(exp >= now)) delete tokens[t];
+    const expiresAt = tokens[t] && tokens[t].expiresAt;
+    if (typeof expiresAt !== 'string') return;
+    const exp = new Date(expiresAt).getTime();
+    if (!isNaN(exp) && exp < now) delete tokens[t];
   });
   const token = generateToken();
   tokens[token] = { userId: user.id, expiresAt: new Date(now + PASSWORD_RESET_TTL_MS).toISOString(), usedAt: null };
