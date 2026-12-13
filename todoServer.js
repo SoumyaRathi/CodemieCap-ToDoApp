@@ -195,10 +195,12 @@ app.get('/todos', requireAuth, (req, res) => {
     const s = search.toLowerCase();
     todos = todos.filter(t => t.title.toLowerCase().includes(s) || t.description.toLowerCase().includes(s));
   }
-  if (filter === 'completed') todos = todos.filter(t => t.completed);
-  if (filter === 'active') todos = todos.filter(t => !t.completed);
-  const priorityFilter = typeof filter === 'string' ? normalizePriority(filter) : { valid: false };
-  if (priorityFilter.valid) todos = todos.filter(t => getEffectivePriority(t) === priorityFilter.value);
+  const filterKey = typeof filter === 'string' ? filter.toLowerCase() : '';
+  if (filterKey !== 'all') {
+    if (filter === 'completed') todos = todos.filter(t => t.completed);
+    if (filter === 'active') todos = todos.filter(t => !t.completed);
+    if (filterKey === 'high') todos = todos.filter(t => getEffectivePriority(t) === 'High');
+  }
   if (sort === 'priority') {
     const rank = { High: 3, Medium: 2, Low: 1 };
     todos = todos.sort((a, b) => {

@@ -49,7 +49,7 @@ function formatDueDate(dueDate) {
 function fetchAndRenderTodos() {
   if (!checkAuth()) return;
   setLoading(true);
-  let url = `${API_BASE}/todos?filter=${currentFilter !== 'all' ? currentFilter : ''}&sort=${currentSort}`;
+  let url = `${API_BASE}/todos?filter=${currentFilter}&sort=${currentSort}`;
   if (currentSearch) url += `&search=${encodeURIComponent(currentSearch)}`;
   fetchWithAuth(url)
     .then(resp => {
@@ -270,7 +270,7 @@ function fetchWithAuth(url, options = {}) {
 function fetchAndRenderTodos() {
   if (!checkAuth()) return;
   setLoading(true);
-  let url = `${API_BASE}/todos?filter=${currentFilter !== 'all' ? currentFilter : ''}&sort=${currentSort}`;
+  let url = `${API_BASE}/todos?filter=${currentFilter}&sort=${currentSort}`;
   if (currentSearch) url += `&search=${encodeURIComponent(currentSearch)}`;
   fetchWithAuth(url)
     .then(resp => {
