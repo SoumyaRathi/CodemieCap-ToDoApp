@@ -129,4 +129,4 @@ Existing E2E suites (all passed): `dueDate.spec.js` (4), `rememberMe.spec.js` (9
 ## PR comments
 
 - Earlier QA summary (`01b74d1`, BLOCKED): https://github.com/SoumyaRathi/CodemieCap-ToDoApp/pull/12#issuecomment-7672561580
-- Updated QA summary (`2936bc9`, PASSED): the link is added in a follow-up commit after the comment is posted.
+- Updated QA summary (`2936bc9`, PASSED): https://github.com/SoumyaRathi/CodemieCap-ToDoApp/pull/12#issuecomment-7672963172 (posted after this report was pushed in `09ba72a`; this link was added in a follow-up commit that changes only this file).
