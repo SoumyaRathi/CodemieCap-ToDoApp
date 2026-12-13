@@ -49,7 +49,7 @@ function formatDueDate(dueDate) {
 function fetchAndRenderTodos() {
   if (!checkAuth()) return;
   setLoading(true);
-  let url = `${API_BASE}/todos?filter=${currentFilter !== 'all' ? currentFilter : ''}&sort=${currentSort}`;
+  let url = `${API_BASE}/todos?filter=${currentFilter}&sort=${currentSort}`;
   if (currentSearch) url += `&search=${encodeURIComponent(currentSearch)}`;
   fetchWithAuth(url)
     .then(resp => {
@@ -77,6 +77,11 @@ function renderTodos(data) {
     const badge = document.createElement('span');
     badge.className = 'status-badge ' + (element.completed ? 'completed' : 'active');
     badge.textContent = element.completed ? 'Completed' : 'Active';
+    // Priority badge (legacy todos without priority display as Medium)
+    const pr = element.priority || 'Medium';
+    const prBadge = document.createElement('span');
+    prBadge.className = 'priority-badge ' + pr.toLowerCase();
+    prBadge.textContent = 'Priority: ' + pr;
     // Title
     const title = document.createElement('p');
     title.id = 'title';
@@ -113,7 +118,7 @@ function renderTodos(data) {
     toggleBtn.onclick = () => toggleComplete(element.id);
     actions.append(editBtn, deleteBtn, toggleBtn);
     // Assemble card
-    card.append(badge, title, desc);
+    card.append(badge, prBadge, title, desc);
     if (element.dueDate) card.append(due);
     card.append(timestamps, actions);
     document.querySelector('.outputData').appendChild(card);
@@ -129,6 +134,7 @@ function openCreateModal() {
   document.getElementById('edit-title').value = '';
   document.getElementById('edit-desc').value = '';
   document.getElementById('edit-due-date').value = '';
+  document.getElementById('edit-priority').value = 'Medium';
   clearTodoModalError();
   document.getElementById('edit-completed').checked = false;
   document.getElementById('completed-checkbox-field').style.display = 'none';
@@ -146,6 +152,7 @@ function openEditModal(todo) {
   document.getElementById('edit-title').value = todo.title;
   document.getElementById('edit-desc').value = todo.description;
   document.getElementById('edit-due-date').value = todo.dueDate || '';
+  document.getElementById('edit-priority').value = todo.priority || 'Medium';
   clearTodoModalError();
   document.getElementById('edit-completed').checked = todo.completed;
   document.getElementById('completed-checkbox-field').style.display = '';
@@ -263,7 +270,7 @@ function fetchWithAuth(url, options = {}) {
 function fetchAndRenderTodos() {
   if (!checkAuth()) return;
   setLoading(true);
-  let url = `${API_BASE}/todos?filter=${currentFilter !== 'all' ? currentFilter : ''}&sort=${currentSort}`;
+  let url = `${API_BASE}/todos?filter=${currentFilter}&sort=${currentSort}`;
   if (currentSearch) url += `&search=${encodeURIComponent(currentSearch)}`;
   fetchWithAuth(url)
     .then(resp => {
@@ -296,6 +303,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const description = document.getElementById('edit-desc').value;
     const completed = document.getElementById('edit-completed').checked;
     const dueDate = document.getElementById('edit-due-date').value;
+    const priority = document.getElementById('edit-priority').value;
     if (!title || !description) {
       // Optionally show a message in the UI, but do not use alert
       return;
@@ -308,8 +316,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const isUpdate = isEditMode && editingTodoId;
     const url = isUpdate ? `${API_BASE}/todos/${editingTodoId}` : `${API_BASE}/todos`;
     const payload = isUpdate
-      ? { title, description, completed, dueDate }
-      : { title, description, completed: false, dueDate };
+      ? { title, description, completed, dueDate, priority }
+      : { title, description, completed: false, dueDate, priority };
     let saved = false;
     setLoading(true);
     fetchWithAuth(url, {
