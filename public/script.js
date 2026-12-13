@@ -256,13 +256,137 @@ let authToken = getStoredAuthItem('token') || null;
 let currentName = getStoredAuthItem('name') || null;
 let currentEmail = getStoredAuthItem('email') || null;
 
-function showAuthModal(isSignup = false) {
-  document.getElementById('auth-modal-title').textContent = isSignup ? 'Sign Up' : 'Login';
+// Auth modal views: 'login' | 'signup' | 'forgot' | 'reset'
+let authView = 'login';
+const AUTH_VIEW_TITLES = { login: 'Login', signup: 'Sign Up', forgot: 'Reset password', reset: 'Set new password' };
+const RESET_FIELD_IDS = { token: 'reset-token', newPassword: 'reset-new-password', confirmPassword: 'reset-confirm-password' };
+
+function showAuthMessage(message, type = 'error') {
+  const el = document.getElementById('auth-error');
+  el.textContent = message;
+  el.classList.toggle('success', type === 'success');
+  el.style.display = 'block';
+}
+
+function clearAuthMessage() {
+  const el = document.getElementById('auth-error');
+  el.textContent = '';
+  el.classList.remove('success');
+  el.style.display = 'none';
+  document.querySelectorAll('#auth-modal .input-error').forEach(i => i.classList.remove('input-error'));
+}
+
+function markAuthFieldError(inputId) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  input.classList.add('input-error');
+  input.focus();
+}
+
+function setAuthView(view) {
+  authView = view;
+  const isSignup = view === 'signup';
+  const isLogin = view === 'login';
+  window.isSignupMode = isSignup;
+  document.getElementById('auth-modal-title').textContent = AUTH_VIEW_TITLES[view];
   document.getElementById('auth-submit-btn').textContent = isSignup ? 'Sign Up' : 'Login';
   document.getElementById('auth-toggle-link').textContent = isSignup ? 'Already have an account? Login' : "Don't have an account? Sign up";
-  document.getElementById('auth-error').style.display = 'none';
   document.getElementById('auth-name-field').style.display = isSignup ? '' : 'none';
   document.getElementById('auth-remember-field').style.display = isSignup ? 'none' : '';
+  document.getElementById('auth-form').style.display = (isLogin || isSignup) ? '' : 'none';
+  document.getElementById('auth-links-main').style.display = (isLogin || isSignup) ? '' : 'none';
+  document.getElementById('forgot-password-link').style.display = isLogin ? '' : 'none';
+  document.getElementById('auth-forgot-section').style.display = view === 'forgot' ? '' : 'none';
+  document.getElementById('auth-reset-section').style.display = view === 'reset' ? '' : 'none';
+  clearAuthMessage();
+}
+
+function showForgotPasswordView() {
+  const typedEmail = document.getElementById('auth-email').value.trim();
+  setAuthView('forgot');
+  document.getElementById('forgot-identifier').value = typedEmail;
+  setTimeout(() => document.getElementById('forgot-identifier').focus(), 50);
+}
+
+function showResetPasswordView(token) {
+  setAuthView('reset');
+  const tokenInput = document.getElementById(RESET_FIELD_IDS.token);
+  tokenInput.value = token || '';
+  tokenInput.readOnly = !!token;
+  document.getElementById(RESET_FIELD_IDS.newPassword).value = '';
+  document.getElementById(RESET_FIELD_IDS.confirmPassword).value = '';
+  setTimeout(() => document.getElementById(RESET_FIELD_IDS.newPassword).focus(), 50);
+}
+
+function removeResetTokenFromUrl() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('resetToken')) return;
+  url.searchParams.delete('resetToken');
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+}
+
+function postJson(path, body) {
+  return fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(resp => resp.json().catch(() => ({})).then(data => ({ status: resp.status, data })));
+}
+
+function submitPasswordResetRequest() {
+  clearAuthMessage();
+  const identifier = document.getElementById('forgot-identifier').value.trim();
+  if (!identifier) {
+    markAuthFieldError('forgot-identifier');
+    showAuthMessage('Email required.');
+    return;
+  }
+  postJson('/password-reset/request', { identifier })
+    .then(({ status, data }) => {
+      if (status === 200) {
+        showAuthMessage(data.message || 'If an account exists, a reset link has been sent.', 'success');
+      } else {
+        if (data.field === 'identifier') markAuthFieldError('forgot-identifier');
+        showAuthMessage(data.error || 'Request failed.');
+      }
+    })
+    .catch(() => showAuthMessage('Network error.'));
+}
+
+function submitPasswordReset() {
+  clearAuthMessage();
+  const token = document.getElementById(RESET_FIELD_IDS.token).value.trim();
+  const newPassword = document.getElementById(RESET_FIELD_IDS.newPassword).value;
+  const confirmPassword = document.getElementById(RESET_FIELD_IDS.confirmPassword).value;
+  const invalid = (field, message) => {
+    markAuthFieldError(RESET_FIELD_IDS[field]);
+    showAuthMessage(message);
+  };
+  if (!token) return invalid('token', 'Reset token required.');
+  if (!newPassword) return invalid('newPassword', 'New password required.');
+  if (newPassword.length < 8) return invalid('newPassword', 'Password must be at least 8 characters.');
+  if (!confirmPassword) return invalid('confirmPassword', 'Confirm password required.');
+  if (newPassword !== confirmPassword) return invalid('confirmPassword', 'Passwords do not match.');
+  postJson('/password-reset/confirm', { token, newPassword, confirmPassword })
+    .then(({ status, data }) => {
+      if (status === 200) {
+        removeResetTokenFromUrl();
+        document.getElementById(RESET_FIELD_IDS.token).readOnly = false;
+        setAuthView('login');
+        showAuthMessage('Password updated. Please login.', 'success');
+        setTimeout(() => document.getElementById('auth-email').focus(), 50);
+        return;
+      }
+      const tokenProblem = data.field === 'token';
+      if (data.field && RESET_FIELD_IDS[data.field]) markAuthFieldError(RESET_FIELD_IDS[data.field]);
+      const base = data.error || 'Reset failed.';
+      showAuthMessage(tokenProblem ? `${base} Please request a new reset link.` : base);
+    })
+    .catch(() => showAuthMessage('Network error.'));
+}
+
+function showAuthModal(isSignup = false) {
+  setAuthView(isSignup ? 'signup' : 'login');
   document.getElementById('auth-remember').checked = false;
   document.getElementById('auth-name').value = '';
   document.getElementById('auth-email').value = '';
@@ -271,7 +395,6 @@ function showAuthModal(isSignup = false) {
   document.getElementById('auth-modal').style.display = 'flex';
   setTimeout(() => document.getElementById(isSignup ? 'auth-name' : 'auth-email').focus(), 100);
   document.body.classList.add('modal-open');
-  window.isSignupMode = isSignup;
 }
 function closeAuthModal() {
   document.getElementById('auth-modal').setAttribute('aria-hidden', 'true');
@@ -488,13 +611,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const email = document.getElementById('auth-email').value.trim();
     const password = document.getElementById('auth-password').value;
     if (isSignup && (!name || !email || !password)) {
-      document.getElementById('auth-error').textContent = 'Name, email, and password required.';
-      document.getElementById('auth-error').style.display = 'block';
+      showAuthMessage('Name, email, and password required.');
       return;
     }
     if (!isSignup && (!email || !password)) {
-      document.getElementById('auth-error').textContent = 'Email and password required.';
-      document.getElementById('auth-error').style.display = 'block';
+      showAuthMessage('Email and password required.');
       return;
     }
     const rememberMe = !isSignup && document.getElementById('auth-remember').checked;
@@ -508,21 +629,47 @@ document.addEventListener('DOMContentLoaded', function() {
         if (status === 200 || status === 201) {
           if (isSignup) {
             showAuthModal(false);
-            document.getElementById('auth-error').textContent = 'Signup successful! Please login.';
-            document.getElementById('auth-error').style.display = 'block';
+            showAuthMessage('Signup successful! Please login.', 'success');
           } else {
             setAuth(data.token, data.name, data.email, rememberMe);
           }
         } else {
-          document.getElementById('auth-error').textContent = data.error || 'Authentication failed.';
-          document.getElementById('auth-error').style.display = 'block';
+          showAuthMessage(data.error || 'Authentication failed.');
         }
       })
-      .catch(() => {
-        document.getElementById('auth-error').textContent = 'Network error.';
-        document.getElementById('auth-error').style.display = 'block';
-      });
+      .catch(() => showAuthMessage('Network error.'));
   };
+  // Password reset views
+  document.getElementById('forgot-password-link').onclick = showForgotPasswordView;
+  document.getElementById('forgot-submit-btn').onclick = submitPasswordResetRequest;
+  document.getElementById('forgot-identifier').onkeydown = function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); submitPasswordResetRequest(); }
+  };
+  document.getElementById('forgot-back-to-login').onclick = function() {
+    setAuthView('login');
+  };
+  document.getElementById('reset-submit-btn').onclick = submitPasswordReset;
+  [RESET_FIELD_IDS.token, RESET_FIELD_IDS.newPassword, RESET_FIELD_IDS.confirmPassword].forEach(id => {
+    document.getElementById(id).onkeydown = function(e) {
+      if (e.key === 'Enter') { e.preventDefault(); submitPasswordReset(); }
+    };
+  });
+  document.getElementById('reset-back-to-forgot').onclick = function() {
+    removeResetTokenFromUrl();
+    document.getElementById(RESET_FIELD_IDS.token).readOnly = false;
+    showForgotPasswordView();
+  };
+  document.getElementById('reset-back-to-login').onclick = function() {
+    removeResetTokenFromUrl();
+    document.getElementById(RESET_FIELD_IDS.token).readOnly = false;
+    setAuthView('login');
+  };
+  // Deep link from the reset URL (?resetToken=...) straight into the reset view
+  const resetToken = new URLSearchParams(window.location.search).get('resetToken');
+  if (resetToken) {
+    showAuthModal(false);
+    showResetPasswordView(resetToken);
+  }
   // Remove the old onclick handler for auth-submit-btn
   document.getElementById('auth-submit-btn').onclick = null;
   // Logout
@@ -548,14 +695,15 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('details-back-from-not-found').onclick = closeDetailsModal;
   document.getElementById('details-back-from-error').onclick = closeDetailsModal;
   // Single outside-click / Escape handler for all modals (edit, auth, details)
-  window.onclick = function(event) {
+  const modalClosers = { 'edit-modal': closeEditModal, 'auth-modal': closeAuthModal, 'details-modal': closeDetailsModal };
+  window.addEventListener('click', function(event) {
     const target = event.target;
-    const detailsModal = document.getElementById('details-modal');
-    const onDetailsOverlay = target === detailsModal || (target.classList.contains('modal-overlay') && target.parentElement === detailsModal);
-    if (target === document.getElementById('edit-modal')) closeEditModal();
-    if (target === document.getElementById('auth-modal')) closeAuthModal();
-    if (onDetailsOverlay) closeDetailsModal();
-  };
+    Object.keys(modalClosers).forEach(id => {
+      const modal = document.getElementById(id);
+      const onBackdrop = target === modal || (target.classList.contains('modal-overlay') && target.parentElement === modal);
+      if (onBackdrop) modalClosers[id]();
+    });
+  });
   window.addEventListener('keydown', function(e) {
     if (e.key !== 'Escape') return;
     if (document.getElementById('details-modal').style.display === 'flex') return closeDetailsModal();

@@ -1,132 +1,128 @@
-# CAP-14 QA Test Execution Results
+# CAP-15 QA Test Execution Results
 
-- Story: CAP-14 (Add Todo details view, modal) - https://soumyarathi57.atlassian.net/browse/CAP-14
-- PR: https://github.com/SoumyaRathi/CodemieCap-ToDoApp/pull/12 (branch `CAP-14`)
-- Tested commit SHA: `2936bc9b25636e1332f01ab65111b3625315a8bf` ("CAP-14: fix details dialog layout with very long titles"). This is the application code and test code that produced the final results below. This report is added in a later commit that changes only this file.
-- Earlier QA run (commit `01b74d1`, before the layout fix): 64 of 65 passed, 1 failed, BLOCKED. Kept in the run history below.
-- PR comments with the QA summaries: see the "PR comments" section at the bottom.
+- Story: CAP-15 (Implement forgot password / password reset workflow) - https://soumyarathi57.atlassian.net/browse/CAP-15
+- PR: #13 - https://github.com/SoumyaRathi/CodemieCap-ToDoApp/pull/13 (branch `CAP-15`)
+- Tested application commit: `ce64e8cebfcc80d7facbe102136f7cf69f2d2d54` ("CAP-15: fix review blockers"). The tests were run against this application code plus the QA files added in the next commit (`tests/api/passwordReset.test.js`, `tests/e2e/passwordReset.spec.js`, a small change to `tests/e2e/server.js`, and this report). The QA commit changes no application code.
 - Run date: 2026-12-13 (local time UTC+05:30)
 
-**QA Status: PASSED** - all 65 tests pass on `2936bc9`.
+**QA Status: PASS** - 104 of 104 tests passed (57 API, 47 E2E), none failed, skipped or blocked.
 
 ## Environment
 
 - OS: Windows 11 Enterprise 10.0.26200, PowerShell
 - Node v24.21.0, npm 11.19.0
 - jest 30.5.2, supertest 6.3.3, @playwright/test 1.65.1, Chromium (headless, Desktop Chrome 1280x720, locale en-US, timezone UTC)
-- Data isolation: API tests and the E2E server (`tests/e2e/server.js`, port 3100, started by the Playwright `webServer` config) use temp-dir copies through `TODOS_FILE`, `USERS_FILE`, `SESSIONS_FILE`. The repo's real JSON files are untouched. Each test signs up a unique random user.
-- No application refactor or new dependency was needed: `todoServer.js` already exports `app` and listens only when run directly, and Jest/Supertest/Playwright and the `test`, `test:api`, `test:e2e` scripts already existed.
-- Selectors: the details modal already has stable `details-*` ids, so no `data-testid` attributes were added.
+- Test tooling: nothing had to be added. `package.json` already had Jest, Supertest and Playwright and the `test`, `test:api` and `test:e2e` scripts, and `todoServer.js` already exports `app` and only calls `listen` when run directly (`require.main === module`). `start` is unchanged.
+- Data isolation:
+  - API tests point `TODOS_FILE`, `USERS_FILE`, `SESSIONS_FILE` and `PASSWORD_RESET_FILE` at a temp directory that is deleted afterwards. Each test signs up its own random user and resets the token file.
+  - The E2E server (`tests/e2e/server.js`, started by the Playwright `webServer` config) uses temp copies of the same files. The token file is at a fixed temp path (`<os tmpdir>/cap15-e2e-passwordResetTokens.json`) so the E2E spec can read the token. That is the only change to `tests/e2e/server.js`.
+  - The repo's real JSON files are untouched, and no `passwordResetTokens.json` was created in the repo (it is also in `.gitignore`).
+- Port: the E2E server uses port 3100 (the existing Playwright config), not 3000. The app reads `PORT` from the environment, so this does not change app behavior.
 
 ## Commands run
 
-`npm test` is `jest` (testMatch `tests/api/**/*.test.js`); `npm run test:e2e` is `playwright test --project=chromium`.
-
-Final results (commit `2936bc9`):
-
 | Time (local) | Command | Outcome |
 |---|---|---|
-| 18:28:55 | `npm test` | 31 passed |
-| 18:31:31 - 18:33:57 | `npm run test:e2e` | 34 passed |
-| after 18:33:57 | `npx playwright test todoDetails --project=chromium --repeat-each=2` | 42 passed (21 tests x 2), run to check stability |
+| before 19:39 | `npm install` | OK (up to date; one npm warning about install scripts for `@parcel/watcher`, unrelated) |
+| before 19:39 | `npx playwright install chromium` | OK (already installed) |
+| 19:39:28 - 19:39:31 | `npm run test:api -- --json --outputFile=<temp>/api.json` | 4 suites, 57 passed |
+| 19:39:38 - 19:42:19 | `npm run test:e2e -- --reporter=list,json` (`PLAYWRIGHT_JSON_OUTPUT_NAME` set to a temp file) | 47 passed |
+| after the above | `npx jest tests/api/passwordReset.test.js` (twice) | 26 passed each time |
+| after the above | `npx playwright test passwordReset --project=chromium --repeat-each=2` | 26 passed (13 tests x 2) |
 
-Run history (kept for transparency):
+The `--json` / `--reporter` arguments only add machine-readable output. The tests run are exactly those of `npm run test:api` and `npm run test:e2e`.
 
-| Time (local) | Code under test | Outcome |
+## API results (Jest + Supertest)
+
+Total 57, passed 57, failed 0, skipped 0, blocked 0.
+
+| Suite | Tests | Passed |
 |---|---|---|
-| 18:16:50 - 18:16:56 | `01b74d1` | `npm install`; `npm test`: 31 passed |
-| 18:17:26 - 18:19:43 | `01b74d1` | `npm run test:e2e`: 32 passed, 2 failed (a race in my timestamps test, fixed in the test; and the defect below) |
-| 18:20:16 - 18:22:54 | `01b74d1` | `npm run test:e2e`: 33 passed, 1 failed (the long-title layout defect) |
-| 18:28:57 - 18:31:12 | layout fix + test hardening | `npm run test:e2e`: 33 passed, 1 failed (the same timestamps race reappeared, so the earlier explanation of it was wrong; the test now waits for the details to load) |
-| 18:31:31 - 18:33:57 | `2936bc9` | `npm run test:e2e`: 34 passed (final) |
+| `tests/api/passwordReset.test.js` (new, CAP-15) | 26 | 26 |
+| `tests/api/todoDetails.test.js` (existing) | 14 | 14 |
+| `tests/api/dueDate.test.js` (existing) | 9 | 9 |
+| `tests/api/rememberMe.test.js` (existing) | 8 | 8 |
 
-## Results (full suites, final run on `2936bc9`)
+New CAP-15 API tests (`tests/api/passwordReset.test.js`):
 
-| Suite | Total | Passed | Failed | Blocked | Skipped |
-|---|---|---|---|---|---|
-| API (Jest + Supertest) | 31 | 31 | 0 | 0 | 0 |
-| E2E (Playwright, Chromium) | 34 | 34 | 0 | 0 | 0 |
-| **Overall** | **65** | **65** | **0** | **0** | **0** |
+1. API-AC2) existing identifier returns the generic success response
+2. API-AC2) unknown identifier returns the identical status and body (no enumeration)
+3. API-AC2) unknown identifier does not create a token record
+4. API-AC2) response never contains the token or user details
+5. API-AC2) empty / missing / non-string identifier returns 400 with field "identifier"
+6. API-AC3) request needs no authentication
+7. API-AC3) creates a token record that is unused and expires in the future (about 30 minutes)
+8. API-AC3) each request generates a distinct token
+9. API-AC3) reset URL with the token is written to the server log (email delivery is simulated)
+10. API-AC3) pruning removes expired tokens but keeps records with missing/invalid expiresAt
+11. API-AC4/5) missing token returns 400 with field "token"
+12. API-AC4/5) missing newPassword returns 400 with field "newPassword"
+13. API-AC4/5) missing confirmPassword returns 400 with field "confirmPassword"
+14. API-AC5) mismatched password and confirmPassword returns a clear field-level error and keeps the token usable
+15. API-AC5) password policy: shorter than 8 characters is rejected with field "newPassword"
+16. API-AC5) non-string passwords are rejected with 400
+17. API-AC6) unknown token is rejected with an unambiguous error
+18. API-AC6) prototype-key tokens ("__proto__", "constructor") are treated as invalid
+19. API-AC6) expired token is rejected with "Token expired." and the password is unchanged
+20. API-AC6) token record without expiresAt is rejected as expired (not accepted)
+21. API-AC6) token whose user no longer exists is rejected as invalid
+22. API-AC3/AC7) valid token updates the password, marks the token used, and the token is single-use
+23. API-AC7) after reset the user logs in with the NEW password and not with the OLD one
+24. API-AC7) existing sessions of the user are invalidated; other users keep theirs
+25. API-AC7) resetting one user does not change another user's password
+26. API-AC3) the confirm endpoint needs no authentication (no Authorization header sent)
 
-Of these, the new CAP-14 tests are: API 14, E2E 21 (all passed). The other 17 API and 13 E2E tests are the existing CAP-4 and CAP-7 suites; all of them passed (no regressions).
+## E2E results (Playwright, Chromium)
 
-## Defect found earlier and fixed
+Total 47, passed 47, failed 0, skipped 0, flaky 0, blocked 0.
 
-**Very long todo title pushed the details fields and the Back button out of the dialog** (found on `01b74d1`, test `AC4) very long title does not push the fields or Back button out of the dialog`).
-
-- Cause: the review fix for blocker 2 put the todo title into the dialog header. A 259-character title made the header about 309px tall, and nothing constrained it inside the `max-height: 90vh` dialog, so the fields and the Back button rendered below the dialog and off-screen (Back at y 923-966 on a 720px viewport). The x button and Escape still closed the dialog.
-- Fix (`2936bc9`): the header has `max-height: 4.5em` with scrolling; `#details-body` and `.details-fields` are flex children that shrink and scroll inside the dialog; the loaded body is shown as `display: flex` (`public/script.js`, `public/styles.css`).
-- Verified by the test above (now passing) and by a throwaway check with a long title and long description at 1280x720, 1280x500 and 360x640: dialog inside the viewport, Back and x fully on screen, fields area scrolls with no horizontal overflow.
-- Test changes made at the same time: layout tests wait for the dialog's fade-in (a 40px slide) to finish before measuring, and the timestamps test waits for the details to load before reading them.
-
-## Observation (not part of CAP-14, not counted as a failure)
-
-On the main list page, cards do not wrap unbreakable long text: with a 400-character unbroken word, the page was about 6400px wide (document `scrollWidth` 6397 vs 1280). This exists on the list before CAP-14, and the details modal does not cause it. The mobile modal test therefore asserts on the dialog and its fields area, not on the whole document. It was not changed here.
-
-## API test cases (Jest + Supertest) - `tests/api/todoDetails.test.js`
-
-Evidence: `npx jest --json` at 18:23:39 (per-test statuses; API code unchanged afterwards) and `npm test` at 18:28:55 on `2936bc9` (31 passed).
-
-| # | AC | Test | Result |
-|---|---|---|---|
-| 1 | AC2 | `GET /todos/:id` returns 200 with the full stored todo payload for the owner (equals the create response; `createdAt`/`updatedAt` valid) | PASS |
-| 2 | AC2 | completed status is reflected after toggle | PASS |
-| 3 | AC2 | returns the requested todo, not another todo of the same user | PASS |
-| 4 | AC4 | absent `dueDate`: 200 and no `dueDate` key (no crash) | PASS |
-| 5 | AC4 | present `dueDate` is returned exactly as stored | PASS |
-| 6 | AC3 | 404 with `{ error: 'Record Not Found!' }` for a non-existent id | PASS |
-| 7 | AC3 | 404 for a non-numeric id | PASS |
-| 8 | AC3 | 404 for a deleted todo (stale link) | PASS |
-| 9 | AC3 | 404 for another user's todo, and the body does not leak its content | PASS |
-| 10 | Auth | 401 when the Authorization header is missing | PASS |
-| 11 | Auth | 401 when the token is invalid | PASS |
-| 12 | Auth | 401 after logout invalidates the token | PASS |
-| 13 | AC4 | very long title (500 chars) and description (about 12.5k chars) are returned unmodified | PASS |
-| 14 | AC4 | list endpoint still returns the todo and the details payload equals the list item | PASS |
-
-Existing API suites (all passed): `tests/api/dueDate.test.js` (9), `tests/api/rememberMe.test.js` (8).
-
-## E2E test cases (Playwright, Chromium) - `tests/e2e/todoDetails.spec.js`
-
-Evidence: final full run 18:31:31 - 18:33:57 on `2936bc9`; durations are from the Playwright list reporter.
-
-| # | AC | Test | Result |
-|---|---|---|---|
-| 14 | AC1 | every todo card has a Details button that opens the details dialog (`role=dialog`, `aria-hidden=false`) | PASS |
-| 15 | AC2 | header identifies the selected todo (title in `#details-modal-title`) and fields show stored data; switching todos updates the header | PASS |
-| 16 | AC2 | created/updated timestamps are real dates and match the card | PASS |
-| 17 | AC2 | completed status is shown for a completed todo | PASS |
-| 18 | AC4 | missing optional `dueDate`: row hidden, no "undefined"/"null"/"NaN"/"Invalid Date" in the dialog | PASS |
-| 19 | AC4 | `dueDate` row is not carried over from a previously opened todo | PASS |
-| 20 | Review blocker | details view does not show a Priority field | PASS |
-| 21 | AC3 | close via x, Back and Escape returns to the list and restores focus to the Details button | PASS |
-| 22 | AC3 | overlay click closes details; click inside the content does not | PASS |
-| 23 | AC3 | search, filter and sort are preserved after closing details | PASS |
-| 24 | AC3 | stale todo (deleted through the API after the list rendered): Not Found state and "Back to list" works | PASS |
-| 25 | AC3 | unknown id opened directly: Not Found state; a later valid open recovers | PASS |
-| 26 | AC3 | server 500: error message plus a working "Back to list" | PASS |
-| 27 | Auth | invalid token while opening details shows the login modal and closes details | PASS |
-| 28 | AC4 | very long description: fully shown, wraps, scrolls (`scrollHeight > clientHeight`), no horizontal overflow, dialog inside the viewport, Back and x reachable | PASS |
-| 29 | AC4 | very long title: fully shown in the header and the Title row, no horizontal overflow | PASS |
-| 30 | AC4 | very long title does not push the fields or Back button out of the dialog (dialog inside the viewport, Back inside the dialog, Back and x fully on screen) | PASS (failed on `01b74d1`, fixed in `2936bc9`) |
-| 31 | AC4 | long description at 360x640: dialog inside the screen, fields area has no horizontal overflow, Back reachable | PASS |
-| 32 | AC4 | after closing details, edit, details-reflects-edit, toggle and delete still work | PASS |
-| 33 | AC4 | Escape closes the edit modal and the auth modal (handler consolidation regression check) | PASS |
-| 34 | AC4 | Escape closes only the details dialog when it is open | PASS |
-
-Existing E2E suites (all passed): `dueDate.spec.js` (4), `rememberMe.spec.js` (9).
-
-## AC coverage summary
-
-| AC | Covered by | Status |
+| Spec | Tests | Passed |
 |---|---|---|
-| 1 Access from the list, modal pattern | E2E 14 | Pass |
-| 2 Complete stored info, clearly identifies the todo | API 1-3, 13; E2E 15-17, 20 | Pass |
-| 3 Close/back, list context kept, not-found state with return | API 6-9; E2E 21-26 | Pass |
-| 4 No break to existing interactions, long text, missing optional fields | API 4, 5, 13, 14; E2E 18, 19, 28-34 | Pass |
-| Auth handling (401) | API 10-12; E2E 27 | Pass |
+| `tests/e2e/passwordReset.spec.js` (new, CAP-15) | 13 | 13 |
+| `tests/e2e/todoDetails.spec.js` (existing) | 21 | 21 |
+| `tests/e2e/rememberMe.spec.js` (existing) | 9 | 9 |
+| `tests/e2e/dueDate.spec.js` (existing) | 4 | 4 |
 
-## PR comments
+New CAP-15 E2E tests (`tests/e2e/passwordReset.spec.js`):
 
-- Earlier QA summary (`01b74d1`, BLOCKED): https://github.com/SoumyaRathi/CodemieCap-ToDoApp/pull/12#issuecomment-7672561580
-- Updated QA summary (`2936bc9`, PASSED): https://github.com/SoumyaRathi/CodemieCap-ToDoApp/pull/12#issuecomment-7672963172 (posted after this report was pushed in `09ba72a`; this link was added in a follow-up commit that changes only this file).
+1. E2E-AC1) login modal shows a visible "Forgot password?" link that opens the request-reset view
+2. E2E-AC1) request view has a way back to login, and the link is not shown in sign-up mode
+3. E2E-AC2) empty email shows an inline error and sends no request
+4. E2E-AC2) unknown and known emails show the same generic success message
+5. E2E-AC4) ?resetToken= link opens the reset view with the token pre-filled
+6. E2E-AC5) mismatched passwords show a clear field error and block submission
+7. E2E-AC5) password policy: too-short password is rejected with a field error before any request
+8. E2E-AC5) empty new/confirm password fields show required-field errors
+9. E2E-AC4/AC7) valid reset returns to sign-in with a success message; new password works, old one does not
+10. E2E-AC6) invalid token shows a non-ambiguous error and a link to request a new reset email
+11. E2E-AC6) already-used token is rejected with "Token already used." and a new-link option
+12. E2E-AC6) expired token is rejected with "Token expired." and a new-link option
+13. Plan) Enter submits the reset form, and outside click closes the auth modal but inside click does not
+
+## Acceptance criteria to test mapping
+
+| AC | Criterion | Tests |
+|---|---|---|
+| 1 | "Forgot password?" link on login opens the request-reset screen | E2E 1, 2 |
+| 2 | Request reset shows a generic success message whether or not the account exists | API 1-5; E2E 3, 4 |
+| 3 | Endpoint initiates reset; single-use, time-limited token; email with reset URL | API 6-10, 22, 26 (email delivery is simulated, see limitations) |
+| 4 | Reset screen takes the token from the URL plus new and confirm password and submits | API 11-13, 22; E2E 5, 9 |
+| 5 | Password policy, match check, clear field-level errors | API 11-16; E2E 6, 7, 8 |
+| 6 | Invalid / expired / used token gives an unambiguous error and a link to request a new reset | API 17-21, 22 (reuse); E2E 10, 11, 12 |
+| 7 | After a successful reset, return to sign-in with a success confirmation | API 22-25; E2E 9, 13 |
+| - | Review blocker 3 (pruning keeps tokens with missing/invalid `expiresAt`) | API 10, 20 |
+| - | Constraint: no scope expansion | The 31 API and 34 E2E tests from CAP-4, CAP-7 and CAP-14 still pass |
+
+## Notes and limitations
+
+- Email sending is not tested. The app does not send email; it logs the reset URL to the server console. API test 9 checks that the log line contains the token URL, and the tests read the token from the persistence file. No real email delivery was validated.
+- AC 7 says "redirect to sign-in". The app is a single page, so this is the auth modal switching back to its login view with the success banner and the `resetToken` removed from the URL. The tests assert exactly that.
+- AC 2 / AC 5 mention "identifier (email/username)". The app only has email as its login identifier, so only email is tested.
+- The "Plan)" E2E test covers the planned modal outside-click consolidation. It is not an acceptance criterion.
+- Response timing for known vs unknown emails (a possible enumeration side channel) is not measured.
+- Password policy is only a minimum length of 8, as implemented; no other complexity rules exist to test.
+- The E2E token file remains in the OS temp directory after a run because Playwright stops the web server without running its cleanup. It is outside the repo and is overwritten on the next run.
+
+## PR comment
+
+PR comment URL: https://github.com/SoumyaRathi/CodemieCap-ToDoApp/pull/13#issuecomment-7673890055 (verified present on the PR after posting; it contains the counts above, tested commit SHAs, and "QA STATUS: PASS").

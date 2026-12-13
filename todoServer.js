@@ -15,6 +15,9 @@ app.use(cors());
 const TODOS_FILE = process.env.TODOS_FILE || path.join(__dirname, 'todos.json');
 const USERS_FILE = process.env.USERS_FILE || path.join(__dirname, 'users.json');
 const SESSIONS_FILE = process.env.SESSIONS_FILE || path.join(__dirname, 'sessions.json');
+const PASSWORD_RESET_FILE = process.env.PASSWORD_RESET_FILE || path.join(__dirname, 'passwordResetTokens.json');
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+const MIN_PASSWORD_LENGTH = 8;
 
 function readTodos() {
   try {
@@ -67,6 +70,23 @@ function writeSessions(sessions) {
     return true;
   } catch (err) {
     console.error('Failed to write sessions.json:', err);
+    return false;
+  }
+}
+function readPasswordResetTokens() {
+  try {
+    const data = fs.readFileSync(PASSWORD_RESET_FILE, 'utf8');
+    return JSON.parse(data);
+  } catch (err) {
+    return {};
+  }
+}
+function writePasswordResetTokens(tokens) {
+  try {
+    fs.writeFileSync(PASSWORD_RESET_FILE, JSON.stringify(tokens, null, 2));
+    return true;
+  } catch (err) {
+    console.error('Failed to write passwordResetTokens.json:', err);
     return false;
   }
 }
@@ -174,6 +194,81 @@ app.post('/logout', (req, res) => {
   writeSessions(sessions);
   res.clearCookie(AUTH_COOKIE_NAME, authCookieOptions());
   res.status(200).json({ message: 'Logged out.' });
+});
+
+// Password reset - request (anti-enumeration: always the same 200 response for a valid body)
+app.post('/password-reset/request', (req, res) => {
+  const { identifier } = req.body;
+  if (!identifier || typeof identifier !== 'string' || identifier.trim() === '') {
+    return res.status(400).json({ error: 'Identifier required.', field: 'identifier' });
+  }
+  const generic = { message: 'If an account exists, a reset link has been sent.' };
+  const user = readUsers().find(u => u.email === identifier.trim());
+  if (!user) return res.status(200).json(generic);
+
+  const now = Date.now();
+  const tokens = readPasswordResetTokens();
+  Object.keys(tokens).forEach(t => {
+    const expiresAt = tokens[t] && tokens[t].expiresAt;
+    if (typeof expiresAt !== 'string') return;
+    const exp = new Date(expiresAt).getTime();
+    if (!isNaN(exp) && exp < now) delete tokens[t];
+  });
+  const token = generateToken();
+  tokens[token] = { userId: user.id, expiresAt: new Date(now + PASSWORD_RESET_TTL_MS).toISOString(), usedAt: null };
+  writePasswordResetTokens(tokens);
+
+  // Email delivery is out of scope: the reset link is only logged to the server console.
+  console.log('Password reset URL:', `${req.protocol}://${req.get('host')}/?resetToken=${token}`);
+  return res.status(200).json(generic);
+});
+
+// Password reset - confirm (validates token, expiry, single-use; updates password)
+app.post('/password-reset/confirm', (req, res) => {
+  const { token, newPassword, confirmPassword } = req.body;
+  if (!token || typeof token !== 'string' || token.trim() === '') {
+    return res.status(400).json({ error: 'Token required.', field: 'token' });
+  }
+  if (!newPassword || typeof newPassword !== 'string') {
+    return res.status(400).json({ error: 'New password required.', field: 'newPassword' });
+  }
+  if (!confirmPassword || typeof confirmPassword !== 'string') {
+    return res.status(400).json({ error: 'Confirm password required.', field: 'confirmPassword' });
+  }
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, field: 'newPassword' });
+  }
+  if (newPassword !== confirmPassword) {
+    return res.status(400).json({ error: 'Passwords do not match.', field: 'confirmPassword' });
+  }
+
+  const tokens = readPasswordResetTokens();
+  const key = token.trim();
+  const record = Object.prototype.hasOwnProperty.call(tokens, key) ? tokens[key] : null;
+  if (!record) return res.status(400).json({ error: 'Invalid or expired token.', field: 'token' });
+  if (record.usedAt) return res.status(400).json({ error: 'Token already used.', field: 'token' });
+  if (!record.expiresAt || !(new Date(record.expiresAt).getTime() >= Date.now())) {
+    return res.status(400).json({ error: 'Token expired.', field: 'token' });
+  }
+
+  const users = readUsers();
+  const userIndex = users.findIndex(u => u.id === record.userId);
+  if (userIndex === -1) return res.status(400).json({ error: 'Invalid or expired token.', field: 'token' });
+
+  users[userIndex].password = hashPassword(newPassword);
+  if (!writeUsers(users)) return res.status(500).json({ error: 'Failed to update password.' });
+
+  record.usedAt = new Date().toISOString();
+  writePasswordResetTokens(tokens);
+
+  // Invalidate every existing session for this user.
+  const sessions = readSessions();
+  Object.keys(sessions).forEach(k => {
+    if (sessions[k] === record.userId) delete sessions[k];
+  });
+  writeSessions(sessions);
+
+  return res.status(200).json({ message: 'Password updated.' });
 });
 
 // Middleware for auth

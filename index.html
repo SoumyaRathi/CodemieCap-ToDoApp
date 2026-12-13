@@ -120,10 +120,45 @@
           <button id="auth-submit-btn" type="submit">Login</button>
         </div>
       </form>
-      <div style="text-align:center; margin-top:1em;">
-        <span id="auth-toggle-link" style="cursor:pointer; color:#5b6ee1; text-decoration:underline;">Don't have an account? Sign up</span>
+      <div id="auth-forgot-section" style="display:none;">
+        <p class="auth-hint">Enter your account email and we'll send you a link to reset your password.</p>
+        <div class="input-field">
+          <input type="email" id="forgot-identifier" placeholder=" " />
+          <label for="forgot-identifier">Email</label>
+        </div>
+        <div class="action-btn">
+          <button type="button" id="forgot-submit-btn">Send reset link</button>
+        </div>
+        <div class="auth-links">
+          <button type="button" id="forgot-back-to-login" class="auth-link">Back to login</button>
+        </div>
       </div>
-      <div id="auth-error" style="color:#c00; text-align:center; margin-top:0.7em; display:none;"></div>
+      <div id="auth-reset-section" style="display:none;">
+        <div class="input-field">
+          <input type="text" id="reset-token" placeholder=" " autocomplete="off" />
+          <label for="reset-token">Reset token</label>
+        </div>
+        <div class="input-field">
+          <input type="password" id="reset-new-password" placeholder=" " autocomplete="new-password" />
+          <label for="reset-new-password">New password</label>
+        </div>
+        <div class="input-field">
+          <input type="password" id="reset-confirm-password" placeholder=" " autocomplete="new-password" />
+          <label for="reset-confirm-password">Confirm password</label>
+        </div>
+        <div class="action-btn">
+          <button type="button" id="reset-submit-btn">Update password</button>
+        </div>
+        <div class="auth-links">
+          <button type="button" id="reset-back-to-forgot" class="auth-link">Request a new reset link</button>
+          <button type="button" id="reset-back-to-login" class="auth-link">Back to login</button>
+        </div>
+      </div>
+      <div id="auth-links-main" class="auth-links">
+        <span id="auth-toggle-link" style="cursor:pointer; color:#5b6ee1; text-decoration:underline;">Don't have an account? Sign up</span>
+        <button type="button" id="forgot-password-link" class="auth-link">Forgot password?</button>
+      </div>
+      <div id="auth-error" class="auth-message" role="alert" style="display:none;"></div>
     </div>
   </div>
 
