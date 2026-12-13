@@ -34,6 +34,9 @@ const cardFor = (page, title) =>
 
 const detailsBtn = (page, title) => cardFor(page, title).locator('.todo-btn.details');
 
+// The dialog fades in with a 40px slide; measure layout only after it has settled.
+const settle = (page) => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+
 async function api(page, method, url) {
   const token = await page.evaluate(() => sessionStorage.getItem('token') || localStorage.getItem('token'));
   return page.request.fetch(url, { method, headers: { Authorization: token } });
@@ -86,6 +89,7 @@ test.describe('CAP-14 UI: todo details', () => {
   test('AC2) created/updated timestamps are rendered as real dates and match the card', async ({ page }) => {
     await addTodo(page, 'Timestamps');
     await detailsBtn(page, 'Timestamps').click();
+    await expect(page.locator('#details-body')).toBeVisible(); // wait for the fetch to render
     const created = await page.locator('#details-createdAt').innerText();
     const updated = await page.locator('#details-updatedAt').innerText();
     expect(created).not.toMatch(/Invalid Date|undefined|null/);
@@ -243,6 +247,7 @@ test.describe('CAP-14 UI: todo details', () => {
     await detailsBtn(page, 'Long desc todo').click();
     await expect(page.locator('#details-modal')).toBeVisible();
     await expect(page.locator('#details-description')).toHaveText(longDesc);
+    await settle(page);
 
     const vp = page.viewportSize();
     const box = await page.locator('#details-modal .modal-content').boundingBox();
@@ -279,17 +284,24 @@ test.describe('CAP-14 UI: todo details', () => {
     await addTodo(page, longTitle, longDesc);
     await detailsBtn(page, longTitle).click();
     await expect(page.locator('#details-title')).toHaveText(longTitle);
+    await settle(page);
 
+    const vp = page.viewportSize();
     const dialog = await page.locator('#details-modal .modal-content').boundingBox();
     const back = await page.locator('#details-back').boundingBox();
     expect(back.y + back.height).toBeLessThanOrEqual(dialog.y + dialog.height); // Back inside the dialog
-    await expect(page.locator('#details-back')).toBeInViewport(); // and reachable on screen
+    expect(dialog.y).toBeGreaterThanOrEqual(0);
+    expect(dialog.y + dialog.height).toBeLessThanOrEqual(vp.height); // dialog inside the viewport
+    await expect(page.locator('#details-back')).toBeInViewport({ ratio: 1 }); // fully reachable on screen
+    await expect(page.locator('#details-close')).toBeInViewport({ ratio: 1 });
   });
 
   test('AC4) long description in a narrow (mobile) viewport keeps the dialog inside the screen', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await addTodo(page, 'Mobile long', 'M'.repeat(500) + ' ' + 'text '.repeat(200));
     await detailsBtn(page, 'Mobile long').click();
+    await expect(page.locator('#details-body')).toBeVisible();
+    await settle(page);
     const box = await page.locator('#details-modal .modal-content').boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(360);

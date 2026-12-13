@@ -173,7 +173,7 @@ function openEditModal(todo) {
 
 function showDetailsState(state) {
   document.getElementById('details-loading').style.display = state === 'loading' ? 'block' : 'none';
-  document.getElementById('details-body').style.display = state === 'body' ? 'block' : 'none';
+  document.getElementById('details-body').style.display = state === 'body' ? 'flex' : 'none';
   document.getElementById('details-not-found').style.display = state === 'not-found' ? 'block' : 'none';
   document.getElementById('details-error').style.display = state === 'error' ? 'block' : 'none';
 }
