@@ -19,6 +19,8 @@ let currentSearch = '';
 let editingTodoId = null;
 let isLoading = false;
 let isEditMode = false;
+let activeTodoDetailsId = null;
+let lastFocusedElement = null;
 
 function setLoading(loading) {
   isLoading = loading;
@@ -103,6 +105,11 @@ function renderTodos(data) {
     // Actions
     const actions = document.createElement('div');
     actions.className = 'todo-actions';
+    // Details
+    const detailsBtn = document.createElement('button');
+    detailsBtn.className = 'todo-btn details';
+    detailsBtn.textContent = 'Details';
+    detailsBtn.onclick = () => openDetailsModal(element.id);
     // Edit
     const editBtn = document.createElement('button');
     editBtn.className = 'todo-btn edit';
@@ -118,7 +125,7 @@ function renderTodos(data) {
     toggleBtn.className = 'todo-btn toggle';
     toggleBtn.textContent = element.completed ? 'Mark Active' : 'Mark Complete';
     toggleBtn.onclick = () => toggleComplete(element.id);
-    actions.append(editBtn, deleteBtn, toggleBtn);
+    actions.append(detailsBtn, editBtn, deleteBtn, toggleBtn);
     // Assemble card
     card.append(badge, prBadge, title, desc);
     if (element.dueDate) card.append(due);
@@ -162,6 +169,74 @@ function openEditModal(todo) {
   modal.setAttribute('aria-hidden', 'false');
   modal.style.display = 'flex';
   setTimeout(() => document.getElementById('edit-title').focus(), 100);
+}
+
+function showDetailsState(state) {
+  document.getElementById('details-loading').style.display = state === 'loading' ? 'block' : 'none';
+  document.getElementById('details-body').style.display = state === 'body' ? 'block' : 'none';
+  document.getElementById('details-not-found').style.display = state === 'not-found' ? 'block' : 'none';
+  document.getElementById('details-error').style.display = state === 'error' ? 'block' : 'none';
+}
+
+function openDetailsModal(todoId) {
+  activeTodoDetailsId = todoId;
+  lastFocusedElement = document.activeElement;
+  const modal = document.getElementById('details-modal');
+  modal.setAttribute('aria-hidden', 'false');
+  modal.style.display = 'flex';
+  showDetailsState('loading');
+  document.getElementById('details-close').focus();
+  fetchWithAuth(`${API_BASE}/todos/${encodeURIComponent(todoId)}`)
+    .then(resp => {
+      if (activeTodoDetailsId !== todoId) return null;
+      if (resp.status === 401) {
+        closeDetailsModal();
+        clearAuth();
+        showAuthModal(false);
+        return null;
+      }
+      if (resp.status === 404) { renderTodoDetailsNotFound(); return null; }
+      if (!resp.ok) { renderTodoDetailsError('Failed to load todo details.'); return null; }
+      return resp.json().then(todo => {
+        if (activeTodoDetailsId === todoId) renderTodoDetails(todo);
+      });
+    })
+    .catch(() => {
+      if (activeTodoDetailsId === todoId) renderTodoDetailsError('Network error while loading details.');
+    });
+}
+
+function renderTodoDetails(todo) {
+  document.getElementById('details-title').textContent = todo.title || '-';
+  document.getElementById('details-description').textContent = todo.description || '-';
+  document.getElementById('details-completed').textContent = todo.completed ? 'Completed' : 'Active';
+  document.getElementById('details-priority').textContent = todo.priority || 'Medium';
+  document.getElementById('details-createdAt').textContent = todo.createdAt ? new Date(todo.createdAt).toLocaleString() : '-';
+  document.getElementById('details-updatedAt').textContent = todo.updatedAt ? new Date(todo.updatedAt).toLocaleString() : '-';
+  const dueRow = document.getElementById('details-dueDate-row');
+  dueRow.style.display = todo.dueDate ? '' : 'none';
+  document.getElementById('details-dueDate').textContent = todo.dueDate ? formatDueDate(todo.dueDate) : '';
+  showDetailsState('body');
+}
+
+function renderTodoDetailsNotFound() {
+  showDetailsState('not-found');
+}
+
+function renderTodoDetailsError(message) {
+  document.getElementById('details-error').textContent = message;
+  showDetailsState('error');
+}
+
+function closeDetailsModal() {
+  const modal = document.getElementById('details-modal');
+  modal.setAttribute('aria-hidden', 'true');
+  modal.style.display = 'none';
+  activeTodoDetailsId = null;
+  if (lastFocusedElement && document.body.contains(lastFocusedElement) && typeof lastFocusedElement.focus === 'function') {
+    lastFocusedElement.focus();
+  }
+  lastFocusedElement = null;
 }
 
 // --- AUTH LOGIC ---
@@ -356,18 +431,6 @@ document.addEventListener('DOMContentLoaded', function() {
         setLoading(false);
       });
   };
-  window.addEventListener('keydown', function(e) {
-    const modal = document.getElementById('edit-modal');
-    if (modal.style.display === 'flex' && e.key === 'Escape') {
-      closeEditModal();
-    }
-  });
-  window.onclick = function(event) {
-    const modal = document.getElementById('edit-modal');
-    if (event.target === modal) {
-      closeEditModal();
-    }
-  };
   document.getElementById('search-input').oninput = function(e) {
     currentSearch = e.target.value;
     fetchAndRenderTodos();
@@ -471,32 +534,32 @@ document.addEventListener('DOMContentLoaded', function() {
       .catch(() => {})
       .then(finish);
   };
-  // Close auth modal on outside click
-  window.onclick = function(event) {
-    const modal = document.getElementById('edit-modal');
-    const authModal = document.getElementById('auth-modal');
-    if (event.target === modal) closeEditModal();
-    if (event.target === authModal) closeAuthModal();
-  };
-  window.addEventListener('keydown', function(e) {
-    const modal = document.getElementById('edit-modal');
-    const authModal = document.getElementById('auth-modal');
-    if (modal.style.display === 'flex' && e.key === 'Escape') closeEditModal();
-    if (authModal.style.display === 'flex' && e.key === 'Escape') closeAuthModal();
-  });
-  // Add event listeners for closing auth modal
-  window.addEventListener('keydown', function(e) {
-    const authModal = document.getElementById('auth-modal');
-    if (authModal.style.display === 'flex' && e.key === 'Escape') {
-      closeAuthModal();
-    }
-  });
-  window.onclick = function(event) {
-    const authModal = document.getElementById('auth-modal');
-    if (event.target === authModal) {
-      closeAuthModal();
+  // Details modal controls
+  const detailsClose = document.getElementById('details-close');
+  detailsClose.onclick = closeDetailsModal;
+  detailsClose.onkeydown = function(e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      closeDetailsModal();
     }
   };
+  document.getElementById('details-back').onclick = closeDetailsModal;
+  document.getElementById('details-back-from-not-found').onclick = closeDetailsModal;
+  // Single outside-click / Escape handler for all modals (edit, auth, details)
+  window.onclick = function(event) {
+    const target = event.target;
+    const detailsModal = document.getElementById('details-modal');
+    const onDetailsOverlay = target === detailsModal || (target.classList.contains('modal-overlay') && target.parentElement === detailsModal);
+    if (target === document.getElementById('edit-modal')) closeEditModal();
+    if (target === document.getElementById('auth-modal')) closeAuthModal();
+    if (onDetailsOverlay) closeDetailsModal();
+  };
+  window.addEventListener('keydown', function(e) {
+    if (e.key !== 'Escape') return;
+    if (document.getElementById('details-modal').style.display === 'flex') return closeDetailsModal();
+    if (document.getElementById('edit-modal').style.display === 'flex') return closeEditModal();
+    if (document.getElementById('auth-modal').style.display === 'flex') return closeAuthModal();
+  });
   // Restore user info in header if logged in
   const token = getStoredAuthItem('token');
   const name = getStoredAuthItem('name');

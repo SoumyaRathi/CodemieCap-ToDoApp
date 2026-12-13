@@ -126,5 +126,34 @@
       <div id="auth-error" style="color:#c00; text-align:center; margin-top:0.7em; display:none;"></div>
     </div>
   </div>
+
+  <!-- Todo Details Modal (read-only) -->
+  <div id="details-modal" class="modal" aria-hidden="true">
+    <div class="modal-overlay"></div>
+    <div class="modal-content todo-details-content" role="dialog" aria-modal="true" aria-labelledby="details-modal-title">
+      <span class="close material-icons" id="details-close" role="button" aria-label="Close details" tabindex="0">close</span>
+      <h2 id="details-modal-title">Todo Details</h2>
+      <div id="details-loading" style="display:none;">Loading...</div>
+      <div id="details-not-found" style="display:none;">
+        <p class="details-empty-title">Todo not found.</p>
+        <button type="button" class="todo-btn" id="details-back-from-not-found">Back to list</button>
+      </div>
+      <div id="details-error" class="details-error" role="alert" style="display:none;"></div>
+      <div id="details-body" style="display:none;">
+        <div class="details-fields">
+          <div class="details-row"><span class="details-label">Title</span><span id="details-title" class="details-value"></span></div>
+          <div class="details-row"><span class="details-label">Description</span><span id="details-description" class="details-value"></span></div>
+          <div class="details-row"><span class="details-label">Status</span><span id="details-completed" class="details-value"></span></div>
+          <div class="details-row"><span class="details-label">Priority</span><span id="details-priority" class="details-value"></span></div>
+          <div class="details-row"><span class="details-label">Created</span><span id="details-createdAt" class="details-value"></span></div>
+          <div class="details-row"><span class="details-label">Updated</span><span id="details-updatedAt" class="details-value"></span></div>
+          <div class="details-row" id="details-dueDate-row"><span class="details-label">Due date</span><span id="details-dueDate" class="details-value"></span></div>
+        </div>
+        <div class="details-actions">
+          <button type="button" class="todo-btn" id="details-back">Back</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
