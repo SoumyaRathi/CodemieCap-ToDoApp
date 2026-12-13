@@ -1,146 +1,264 @@
 # ToDoApp - CAP-12 Implementation Plan
+Title: Add Todo Priority field (Low/Medium/High) with sorting and filtering
 
 ## 1. Overview
-This plan implements CAP-12. Scope covers updates across UI, client logic, server endpoints, styling, and persistence in todos.json. The work is limited to the files listed in this plan and focuses on implementing the CAP-12 behavior end-to-end with clear UX, consistent error handling, and no unnecessary refactors.
+This plan implements CAP-12 by adding a Priority field to todos with strict allowed values "Low", "Medium", and "High". The UI will support selecting a priority during create and edit, defaulting to "Medium" when not selected on create. The UI will also provide filtering by priority (All/Low/Medium/High) and sorting by priority in the order High -> Medium -> Low, while keeping a stable order within the same priority group. Server-side validation will reject invalid values such as "Urgent". Persistence will be done via todos.json, with backward compatible defaults for older records.
 
-## 2. Inputs and Traceability
+## 2. Inputs & Traceability (Story key and URL)
 - Story key: CAP-12
 - Story URL: https://soumyarathi57.atlassian.net/browse/CAP-12
-- Story summary: CAP-12
 
 ## 3. Planned File Edits (real repo paths only)
 - index.html
-  - Update UI elements required for CAP-12.
-  - Add any missing inline status or error regions needed for CAP-12 flows.
+  - Add Priority controls to create and edit flows (select with Low/Medium/High).
+  - Add Filter control (All/Low/Medium/High).
+  - Add Sort control (at minimum a "Sort by priority" option).
+  - Add inline status/error regions for priority actions if not already present.
 - public/script.js
-  - Implement client-side behavior required by CAP-12.
-  - Integrate with server endpoints for CAP-12.
-  - Ensure consistent inline error rendering and clearing behavior.
+  - Implement client-side state and rendering for priority display, filter, and sort.
+  - Send priority in create and update requests.
+  - Enforce default "Medium" on create when not selected.
+  - Handle server validation errors (e.g., invalid priority) with consistent inline messaging.
+  - Implement stable sort within same priority group.
 - public/styles.css
-  - Add or adjust styles for CAP-12 UI elements and error/status states.
+  - Style priority select, filter dropdown, sort control, and priority badge/label in the list.
+  - Ensure error/status styling remains consistent and accessible.
 - todoServer.js
-  - Implement or update API endpoints required by CAP-12.
-  - Update validation, error responses, and persistence logic as needed.
-  - Ensure read/write behavior is consistent with todos.json as the persistence layer.
+  - Add/extend API payload schema to include priority on create/update.
+  - Validate priority strictly as one of Low/Medium/High and reject invalid values (e.g., "Urgent") with 400.
+  - Apply default "Medium" when create payload omits/empty priority.
+  - Ensure read responses include priority with backward compatible default for older persisted todos.
 - todos.json
-  - Update data shape if CAP-12 requires new fields.
-  - Ensure backward compatible migration behavior on read where applicable.
+  - Persist priority field per todo record.
+  - Remain backward compatible if existing records lack priority (treated as "Medium").
+- README.md
+  - Document the Priority feature, allowed values, default behavior, filter/sort usage, and validation rules.
+  - Update any API documentation examples (create/update payloads and responses) if present.
 
 ## 4. Work Breakdown (outcome mapped to real files)
 
-### 4.1 UI updates required for CAP-12
-Outcome: Users can access and use the CAP-12 functionality from the UI without confusion.
-- index.html
-  - Add or modify required input controls, buttons, and labels for CAP-12.
-  - Add an inline error container for the CAP-12 area if not present (for example, a div with a stable id).
-  - Add an inline success/status container if CAP-12 benefits from user feedback (optional but recommended).
-  - Ensure helper text explains CAP-12 behavior in plain language.
-
-### 4.2 Client-side behavior for CAP-12
-Outcome: Client implements CAP-12 logic, calls server endpoints, updates UI, and handles errors.
-- public/script.js
-  - Add event handlers for CAP-12 UI controls.
-  - Send requests to todoServer.js endpoints that implement CAP-12, using JSON payloads and robust response handling.
-  - Update in-memory UI state after successful operations and refresh relevant UI components.
-  - Error handling:
-    - For non-OK responses, parse JSON when possible and surface a readable inline error message.
-    - Clear error messages on successful actions and when the user edits relevant inputs.
-  - Keep client logic aligned with server validation rules to prevent inconsistent behavior.
-
-### 4.3 Server-side implementation for CAP-12
-Outcome: API supports CAP-12, validates input, persists to todos.json, and returns stable responses.
+### 4.1 Data model and validation (Priority field with strict values)
+Outcome: Todos support priority with strict allowed values and safe defaults.
 - todoServer.js
-  - Add or update endpoints needed for CAP-12.
-  - Validate request payloads and return clear error messages with appropriate HTTP status codes (400 for validation, 404 for missing resources, 409 for conflicts, 500 for unexpected errors).
-  - Ensure all mutations persist through todos.json reads and writes.
-  - Ensure responses are consistent and include enough data for the client to update UI without extra fetches where practical.
-
-### 4.4 Persistence updates in todos.json
-Outcome: Data required for CAP-12 is persisted reliably and remains compatible with existing data.
+  - Define allowed priority values: ["Low", "Medium", "High"].
+  - Create validation helper for priority:
+    - If provided, must exactly match one of the allowed values (case sensitive unless app already normalizes).
+    - If missing/empty on create, default to "Medium".
+    - If missing on update, keep existing priority unchanged (do not overwrite unless explicitly provided).
+  - Ensure consistent error response shape for invalid priority:
+    - HTTP 400 with JSON like { "error": "Invalid priority. Allowed values: Low, Medium, High." }
 - todos.json
-  - If CAP-12 introduces new fields, define them in a backward compatible manner (default values when missing).
-  - Ensure server-side read logic can handle older records without the new fields.
-  - Ensure write logic preserves existing fields and only changes what is required by CAP-12.
+  - Ensure server read logic treats missing priority as "Medium" (migration-on-read).
+  - Ensure server write logic persists priority for all todos after mutations.
 
-### 4.5 Styling updates for CAP-12
-Outcome: CAP-12 UI is consistent with existing app styling and accessible.
+### 4.2 Create flow: allow selecting priority with default Medium
+Outcome: Users can create todos with priority, defaulting to Medium when not selected.
+- index.html
+  - Add a Priority select in the create form:
+    - Options: Low, Medium, High.
+    - Default UI selection should be Medium (or blank with helper text, but submit must result in Medium).
+  - Add helper text clarifying default behavior.
+- public/script.js
+  - On submit create:
+    - Read selected priority.
+    - If no selection or empty, send "Medium" (and/or rely on server default, but keep UX consistent).
+  - Render created todo including its priority label/badge.
+- todoServer.js
+  - Apply default "Medium" if create request omits priority.
+
+### 4.3 Edit flow: allow updating priority
+Outcome: Users can edit an existing todo and update its priority.
+- index.html
+  - Add a Priority select to the edit UI (inline editor or modal, depending on current UI).
+  - Pre-populate with current priority value.
+- public/script.js
+  - When entering edit mode, load current priority into the select.
+  - On save, include priority in update request if changed (or include always for simplicity).
+  - Clear priority-specific errors when user changes selection.
+- todoServer.js
+  - Update endpoint accepts priority updates and validates values strictly.
+
+### 4.4 Filtering: All/Low/Medium/High
+Outcome: Users can filter visible todos by priority.
+- index.html
+  - Add a Filter dropdown with options: All, Low, Medium, High.
+  - Place it near existing list controls (search/filter area if present).
+- public/script.js
+  - Maintain selected filter state.
+  - Apply filter on the client render pipeline:
+    - All shows all todos.
+    - Low/Medium/High shows only those priorities.
+  - Ensure filtering works with existing features (search, completion filters, etc.) without breaking them.
 - public/styles.css
-  - Add styles for any new CAP-12 controls and layout changes.
-  - Add styles for inline error and status messages (consistent with existing patterns).
-  - Ensure focus states and spacing align with the existing UI style.
+  - Style filter control consistent with existing controls.
+
+### 4.5 Sorting: priority High -> Medium -> Low with stable order within groups
+Outcome: Users can sort todos by priority in the required order without reordering items that share the same priority.
+- index.html
+  - Add a Sort control (dropdown or toggle) including "Priority (High -> Medium -> Low)".
+  - If there is an existing sort mechanism, extend it to include priority.
+- public/script.js
+  - Implement sorting with explicit rank mapping:
+    - High: 0, Medium: 1, Low: 2 (or inverse as long as output matches High -> Medium -> Low).
+  - Ensure stable ordering within the same priority:
+    - Use a stable sort approach:
+      - Decorate-sort-undecorate using original index or a persisted "createdAt" / "id" order if already present.
+      - If the UI currently preserves server order, keep that order within each priority group.
+  - Ensure sort composes correctly with filter and any existing list transformations.
+- todoServer.js
+  - No server-side sort required unless current architecture fetches sorted lists from server; if so, keep server behavior unchanged and do sort client-side to meet stability requirement.
+
+### 4.6 Display: show priority in the todo list
+Outcome: Users can see priority on each todo clearly.
+- index.html
+  - Ensure list item template includes a region for a priority label/badge (if templated in HTML).
+- public/script.js
+  - Render priority as text (e.g., "Priority: High") or a badge.
+  - If priority missing in fetched todo (older data), treat as Medium for display.
+- public/styles.css
+  - Add styles for priority badge/label:
+    - Provide distinct but accessible styling for High/Medium/Low if desired.
+    - Ensure sufficient contrast and consistent spacing.
+
+### 4.7 Documentation updates
+Outcome: Developers/users understand the new priority feature and API expectations.
+- README.md
+  - Document:
+    - Allowed values: Low/Medium/High
+    - Default: Medium on create when not selected/provided
+    - Edit behavior
+    - Filter options: All/Low/Medium/High
+    - Sort order: High -> Medium -> Low, stable within group
+    - Invalid values rejected (example: "Urgent" -> 400)
 
 ## 5. Implementation Sequence
-1. index.html
-   - Add required CAP-12 UI controls and inline error/status containers.
-2. public/styles.css
-   - Style the CAP-12 controls and message regions.
-3. todoServer.js
-   - Implement CAP-12 endpoints and persistence behavior using todos.json.
-   - Add validation and consistent error responses.
-4. public/script.js
-   - Wire UI to API endpoints.
-   - Implement UI updates, error rendering, and message clearing behavior.
-5. todos.json
-   - Apply any necessary schema updates or example entries if required by CAP-12.
+1. todoServer.js
+   - Add priority validation and defaulting logic.
+   - Ensure API responses include priority (with migration-on-read defaults).
+2. todos.json
+   - Update existing records if needed for examples; otherwise rely on server defaulting.
+   - Confirm persistence includes priority after any mutation.
+3. index.html
+   - Add Priority select to create and edit UIs.
+   - Add Filter and Sort controls and message regions if needed.
+4. public/styles.css
+   - Style new controls and priority display.
+5. public/script.js
+   - Wire create/edit to send/receive priority.
+   - Implement display, filtering, and stable priority sorting.
+   - Implement consistent inline error handling for invalid priority.
+6. README.md
+   - Update documentation and usage notes.
 
 ## 6. QA Sequence
-Manual QA (browser and API):
-1. CAP-12 UI rendering
-   - Load the app and verify all CAP-12 UI elements appear as expected.
-   - Verify helper text is clear and matches CAP-12 behavior.
-2. Happy path
-   - Perform the primary CAP-12 workflow end-to-end.
-   - Verify UI updates correctly and data persists across refresh.
-3. Validation and error handling
-   - Submit invalid inputs and verify inline error messages appear near the CAP-12 area.
-   - Fix inputs and verify errors clear and the action succeeds.
-4. Persistence
-   - Perform CAP-12 actions, refresh the page, and verify the state matches what was saved in todos.json.
-   - Restart the server and verify state remains correct.
-5. Regression
-   - Verify existing todo CRUD flows still work.
-   - Verify existing filters/sorts and other UI flows are unchanged.
+Manual QA (UI + API) focusing on CAP-12 requirements:
 
-## 7. Risks and Mitigations
-- Risk: Data shape change in todos.json breaks existing reads.
-  - Mitigation: Add backward compatible defaults and handle missing fields on read.
-- Risk: Client and server validation diverge and produce confusing UX.
-  - Mitigation: Centralize validation rules in todoServer.js and mirror key constraints in public/script.js messaging.
-- Risk: Inconsistent error response shapes cause client rendering issues.
-  - Mitigation: Standardize JSON error response format from todoServer.js (for example, { error: "message" }).
-- Risk: UI changes conflict with existing layout/styling.
-  - Mitigation: Keep changes minimal and add isolated CSS selectors in public/styles.css.
+1. UI rendering
+- Load app and verify:
+  - Create form shows Priority select with Low/Medium/High.
+  - Filter shows All/Low/Medium/High.
+  - Sort includes Priority High -> Medium -> Low.
+
+2. Create default behavior
+- Create a todo without selecting priority (or leaving default selection).
+- Verify created todo priority is "Medium" in UI and persists after refresh/server restart.
+
+3. Create with explicit values
+- Create todos with Low, Medium, High.
+- Verify display matches selection and persists across refresh.
+
+4. Edit behavior
+- Edit an existing todo:
+  - Change priority Medium -> High.
+  - Save and verify UI updates immediately.
+  - Refresh and verify persistence in todos.json-backed reload.
+
+5. Filtering behavior
+- With a mix of priorities:
+  - Select Filter = All -> all shown.
+  - Filter = High -> only High shown.
+  - Filter = Medium -> only Medium shown.
+  - Filter = Low -> only Low shown.
+- Verify filter interacts correctly with existing UI behaviors (e.g., existing search/completed toggles).
+
+6. Sorting behavior (and stability)
+- Create multiple todos with same priority and distinct baseline order (e.g., created order).
+- Sort by priority:
+  - Verify groups ordered High -> Medium -> Low.
+  - Verify within each group the relative order is unchanged (stable).
+- Toggle other sorts if present and confirm priority sort still correct when selected.
+
+7. Validation and error handling (invalid priority)
+- API-level test (via browser devtools/fetch or curl):
+  - Attempt to create or update with priority "Urgent".
+  - Verify HTTP 400 and JSON error message.
+- UI-level test:
+  - If UI prevents invalid values, confirm it cannot be selected.
+  - If a request is forced (e.g., tampered payload), confirm inline error is displayed and no invalid data persists.
+
+8. Regression
+- Verify existing todo CRUD flows remain unchanged aside from added priority:
+  - Create, edit title, complete/uncomplete, delete.
+  - Confirm no UI crashes when loading older todos without priority.
+
+## 7. Risks / Mitigations
+- Risk: Backward incompatibility with existing todos missing priority.
+  - Mitigation: In todoServer.js, default missing priority to "Medium" on read and on create.
+- Risk: Client/server disagreement on defaulting and allowed values.
+  - Mitigation: Define allowed list once in todoServer.js; client uses the same strings in UI options; server remains source of truth.
+- Risk: Sort stability not guaranteed by default JS sort in some environments.
+  - Mitigation: Implement explicit stable sort in public/script.js using decorate-sort-undecorate with original index.
+- Risk: Filter/sort interactions break existing list transforms.
+  - Mitigation: Centralize list pipeline in public/script.js: fetch -> normalize -> filter -> sort -> render, with clear ordering and tests via manual QA steps.
+- Risk: Inconsistent error response shapes break client error rendering.
+  - Mitigation: Standardize server error responses to { "error": "..." } and keep client parsing defensive.
 
 ## 8. Acceptance Criteria (Gherkin) mapping
-- Given I open the app, when I view the relevant screen, then I can see the CAP-12 UI controls
+- Given I open the app, when I view the create todo form, then I can select a priority of Low, Medium, or High
   - index.html
   - public/styles.css
-- Given I perform the CAP-12 primary action with valid input, when I submit, then the change is saved and reflected in the UI
+  - public/script.js
+
+- Given I create a todo without selecting a priority, when I submit the form, then the todo is created with priority "Medium"
   - public/script.js
   - todoServer.js
   - todos.json
-- Given I perform the CAP-12 primary action with invalid input, when I submit, then I see an inline error message and no invalid data is persisted
-  - public/script.js
-  - todoServer.js
-  - todos.json
-- Given I refresh the page or restart the server, when I return to the app, then the CAP-12 state is loaded from persistence
-  - todoServer.js
-  - todos.json
-- Given I use existing todo features, when I complete typical CRUD actions, then behavior remains unchanged
-  - public/script.js
-  - todoServer.js
+
+- Given I edit an existing todo, when I change its priority to Low, Medium, or High and save, then the updated priority is displayed and persisted
   - index.html
-  - public/styles.css
+  - public/script.js
+  - todoServer.js
+  - todos.json
+
+- Given I select a priority filter, when I choose All, Low, Medium, or High, then only todos matching that filter are shown (or all for All)
+  - index.html
+  - public/script.js
+
+- Given I sort by priority, when sorting is applied, then todos are ordered High -> Medium -> Low and items with the same priority keep their previous relative order
+  - index.html
+  - public/script.js
+
+- Given I attempt to create or update a todo with an invalid priority value such as "Urgent", when the request is processed, then the server rejects it with a validation error and no invalid data is persisted
+  - todoServer.js
+  - public/script.js
+  - todos.json
 
 ## 9. Handoff Summary
-- How to run: npm install -> npm start -> http://localhost:3000
-- Data contract:
-  - Client requests for CAP-12 use JSON bodies and expect JSON responses.
-  - Server persists CAP-12 related state to todos.json.
-  - Error responses are JSON and include a stable error string field.
-- Key files to review:
-  - index.html (CAP-12 UI controls and message regions)
-  - public/script.js (CAP-12 client behavior and inline errors)
-  - todoServer.js (CAP-12 endpoints, validation, and persistence to todos.json)
-  - public/styles.css (CAP-12 styling)
-  - todos.json (data shape and persisted values)
+- How to run: follow existing README.md instructions (typically npm install -> npm start -> http://localhost:3000).
+- Data contract (Priority):
+  - Allowed values: "Low", "Medium", "High"
+  - Default: "Medium" on create when not provided/selected
+  - Invalid values (e.g., "Urgent") rejected with HTTP 400 and JSON { "error": "..." }
+- UI contract:
+  - Filter options: All/Low/Medium/High
+  - Sort order: High -> Medium -> Low with stable ordering within each priority group
+- Persistence:
+  - todos.json stores priority per todo
+  - Older records without priority are treated as "Medium" by server on read
+- Files to review for CAP-12:
+  - todoServer.js (validation, defaults, persistence, API responses)
+  - public/script.js (create/edit payloads, filter/sort, stable ordering, error handling)
+  - index.html (priority select, filter, sort controls, message regions)
+  - public/styles.css (new control styles and priority display)
+  - todos.json (persisted priority field)
+  - README.md (feature documentation and examples)
