@@ -184,6 +184,7 @@ function openDetailsModal(todoId) {
   const modal = document.getElementById('details-modal');
   modal.setAttribute('aria-hidden', 'false');
   modal.style.display = 'flex';
+  document.getElementById('details-modal-title').textContent = 'Todo Details';
   showDetailsState('loading');
   document.getElementById('details-close').focus();
   fetchWithAuth(`${API_BASE}/todos/${encodeURIComponent(todoId)}`)
@@ -207,10 +208,10 @@ function openDetailsModal(todoId) {
 }
 
 function renderTodoDetails(todo) {
+  document.getElementById('details-modal-title').textContent = todo.title ? `Todo Details: ${todo.title}` : `Todo Details (#${todo.id})`;
   document.getElementById('details-title').textContent = todo.title || '-';
   document.getElementById('details-description').textContent = todo.description || '-';
   document.getElementById('details-completed').textContent = todo.completed ? 'Completed' : 'Active';
-  document.getElementById('details-priority').textContent = todo.priority || 'Medium';
   document.getElementById('details-createdAt').textContent = todo.createdAt ? new Date(todo.createdAt).toLocaleString() : '-';
   document.getElementById('details-updatedAt').textContent = todo.updatedAt ? new Date(todo.updatedAt).toLocaleString() : '-';
   const dueRow = document.getElementById('details-dueDate-row');
@@ -224,7 +225,7 @@ function renderTodoDetailsNotFound() {
 }
 
 function renderTodoDetailsError(message) {
-  document.getElementById('details-error').textContent = message;
+  document.getElementById('details-error-message').textContent = message;
   showDetailsState('error');
 }
 
@@ -545,6 +546,7 @@ document.addEventListener('DOMContentLoaded', function() {
   };
   document.getElementById('details-back').onclick = closeDetailsModal;
   document.getElementById('details-back-from-not-found').onclick = closeDetailsModal;
+  document.getElementById('details-back-from-error').onclick = closeDetailsModal;
   // Single outside-click / Escape handler for all modals (edit, auth, details)
   window.onclick = function(event) {
     const target = event.target;

@@ -138,13 +138,15 @@
         <p class="details-empty-title">Todo not found.</p>
         <button type="button" class="todo-btn" id="details-back-from-not-found">Back to list</button>
       </div>
-      <div id="details-error" class="details-error" role="alert" style="display:none;"></div>
+      <div id="details-error" style="display:none;">
+        <p id="details-error-message" class="details-error" role="alert"></p>
+        <button type="button" class="todo-btn" id="details-back-from-error">Back to list</button>
+      </div>
       <div id="details-body" style="display:none;">
         <div class="details-fields">
           <div class="details-row"><span class="details-label">Title</span><span id="details-title" class="details-value"></span></div>
           <div class="details-row"><span class="details-label">Description</span><span id="details-description" class="details-value"></span></div>
           <div class="details-row"><span class="details-label">Status</span><span id="details-completed" class="details-value"></span></div>
-          <div class="details-row"><span class="details-label">Priority</span><span id="details-priority" class="details-value"></span></div>
           <div class="details-row"><span class="details-label">Created</span><span id="details-createdAt" class="details-value"></span></div>
           <div class="details-row"><span class="details-label">Updated</span><span id="details-updatedAt" class="details-value"></span></div>
           <div class="details-row" id="details-dueDate-row"><span class="details-label">Due date</span><span id="details-dueDate" class="details-value"></span></div>

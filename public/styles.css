@@ -295,6 +295,7 @@ html, body {
   display: flex;
   flex-direction: column;
 }
+#details-modal-title { overflow-wrap: anywhere; padding-right: 2em; }
 .details-fields {
   margin-top: 1em;
   min-height: 0;
