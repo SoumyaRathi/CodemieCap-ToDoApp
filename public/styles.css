@@ -446,6 +446,42 @@ html, body {
   font-size: 0.95em;
 }
 
+/* Auth modal: links, hints and message banner (error by default, success variant) */
+.auth-links {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3em;
+  margin-top: 1em;
+}
+.auth-link {
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: 1em;
+  color: #5b6ee1;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.25em 0;
+  text-decoration: underline;
+}
+.auth-link:hover {
+  color: #f07d5a;
+}
+.auth-hint {
+  margin: 0 0 1em 0;
+  color: #555;
+  font-size: 0.95em;
+}
+.auth-message {
+  color: #c00;
+  text-align: center;
+  margin-top: 0.7em;
+}
+.auth-message.success {
+  color: #1a7f37;
+}
+
 /* Remember me row in login modal */
 .remember-row {
   margin: 0.4em 0 0.2em 0;

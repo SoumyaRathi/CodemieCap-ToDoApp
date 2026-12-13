@@ -6,6 +6,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cap4-e2e-'));
 process.env.TODOS_FILE = path.join(dir, 'todos.json');
 process.env.USERS_FILE = path.join(dir, 'users.json');
 process.env.SESSIONS_FILE = path.join(dir, 'sessions.json');
+process.env.PASSWORD_RESET_FILE = path.join(dir, 'passwordResetTokens.json');
 fs.writeFileSync(process.env.TODOS_FILE, '[]');
 fs.writeFileSync(process.env.USERS_FILE, '[]');
 fs.writeFileSync(process.env.SESSIONS_FILE, '{}');
