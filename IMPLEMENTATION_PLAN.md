@@ -1,217 +1,125 @@
 # ToDoApp - Implementation Plan
 
 ## 1. Overview
-This plan implements CAP-11: add a Priority field (Low/Medium/High) to todos, including sorting and filtering in the UI. Scope covers:
-- Data model: store a priority value per todo with a safe default.
-- API: accept and return priority in todo CRUD endpoints; validate inputs.
-- UI: allow setting priority when creating/editing a todo; display priority clearly.
-- Sorting: enable sorting by priority (and define deterministic secondary sort rules).
-- Filtering: enable filtering by priority (All/Low/Medium/High).
-- Backward compatibility: handle existing todos missing priority by applying default behavior.
+Implement a Todo details view so a user can open a dedicated details UI for a selected todo, view all stored fields, and return to the list. The implementation will use a modal overlay (no routing library) and will reuse the existing authenticated API endpoint GET /todos/:id.
 
-No production refactors beyond what is necessary to support priority, sorting, and filtering are planned.
-
-## 2. Inputs & Traceability
-- Story key: CAP-11
-- Story URL: https://soumyarathi57.atlassian.net/browse/CAP-11
-- Story summary: Add Priority field Low/Medium/High with sorting and filtering
+## 2. Inputs & Traceability (Story key and URL)
+- Story: CAP-14 - Add Todo details view (dedicated page/modal)
+- Jira URL: https://soumyarathi57.atlassian.net/browse/CAP-14
 
 ## 3. Planned File Edits (real repo paths only)
 - index.html
-  - Add Priority select input to the create-todo form (Low/Medium/High).
-  - Add Priority control to the edit-todo UI (if inline edit/modal exists).
-  - Add Priority filter control (All/Low/Medium/High).
-  - Add Priority sort control (e.g., select or clickable header).
+  - Add Todo details modal markup (container, fields list, close/back controls, not-found state region).
 - public/script.js
-  - Include priority in create and update requests.
-  - Render priority for each todo item.
-  - Implement client-side sorting and filtering logic (or request server-side if already supported).
-  - Ensure default priority is applied when missing.
+  - Add details-view state, open/close handlers, fetch single todo by id, and wiring from list item.
+  - Add graceful error handling for 401/404 and keyboard interactions.
 - public/styles.css
-  - Style priority badge/label on todo items.
-  - Style filter and sort controls to match existing UI.
-- todoServer.js
-  - Extend todo schema/model to include priority with default "Medium".
-  - Validate priority on create/update.
-  - Ensure GET endpoints return priority for each todo.
-  - Add optional query params for server-side filtering/sorting if this repo pattern is used (otherwise keep logic client-side).
+  - Add styles for the details modal, long-content wrapping/scrolling, and not-found state presentation.
 
 ## 4. Work Breakdown (outcome mapped to real files)
-
-### 4.1 Add Priority to todo creation and editing UI
-Outcome: Users can set a priority when creating and editing a todo.
-- index.html
-  - Add a select input to the create form:
-    - id="todo-priority", name="priority"
-    - Options: Low, Medium, High (default selected: Medium)
-  - If an edit UI exists:
-    - Add a priority select with the same options
-    - Prepopulate with the todo's current priority
-  - Add small helper text if needed: "Priority helps you sort and filter tasks."
-
-### 4.2 Display Priority on each todo item
-Outcome: Users can see the priority at a glance.
-- public/script.js
-  - Update rendering to include a visible label/badge for priority.
-  - If priority is missing from server (older data), treat as "Medium".
-- public/styles.css
-  - Add a compact badge style, with distinct colors per priority:
-    - Low -> neutral/gray
-    - Medium -> blue/indigo
-    - High -> red/orange
-  - Ensure accessible contrast and consistent spacing with existing todo item layout.
-
-### 4.3 Persist Priority in API requests and responses
-Outcome: Priority is stored and round-tripped reliably.
-- todoServer.js
-  - Update todo data representation to include "priority".
-  - Set default priority to "Medium" when creating a todo if missing.
-  - Validate:
-    - Accept only "Low", "Medium", "High" (case-sensitive, or normalize consistently).
-    - If invalid -> respond 400 with a clear message.
-  - Ensure GET endpoints include priority field.
-  - Update PUT/PATCH to allow changing priority.
-- public/script.js
-  - On create:
-    - Read priority from UI and include in request payload.
-  - On update/edit:
-    - Include priority changes in request payload.
-  - Normalize client values to match server expectations.
-
-### 4.4 Add Filtering by Priority
-Outcome: Users can filter the todo list by priority.
-- index.html
-  - Add a filter control:
-    - id="priority-filter"
-    - Options: All, Low, Medium, High
-- public/script.js
-  - Maintain an active filter state:
-    - All -> show all todos
-    - Specific priority -> show only matching todos
-  - Apply filter after data fetch and after any create/update/delete.
-  - Ensure filter interacts correctly with existing filters/search (if present) using a predictable order:
-    - Base list -> apply existing filters/search -> apply priority filter -> apply sorting
-
-Optional server-side (only if aligned with existing patterns):
-- todoServer.js
-  - Support query param for filtering:
-    - GET /todos?priority=High
-  - Validate query param using same rules.
-
-### 4.5 Add Sorting by Priority
-Outcome: Users can sort todos by priority with deterministic ordering.
-Priority ordering rules:
-- High first, then Medium, then Low (default recommended), or allow user to choose asc/desc.
-- Deterministic secondary sort:
-  - If priorities equal -> sort by existing default (e.g., createdAt desc or name asc) to avoid jumping.
-
-- index.html
-  - Add a sort control:
-    - id="priority-sort"
-    - Options example:
-      - "None" (use existing default)
-      - "Priority: High -> Low"
-      - "Priority: Low -> High"
-- public/script.js
-  - Implement stable sorting using defined ranking:
-    - rank: High=3, Medium=2, Low=1 (or inverse depending on direction)
-  - Apply sorting after filtering.
-  - Persist selected sort/filter in memory (and optionally in URL params if app uses that pattern).
-Optional server-side (only if aligned with existing patterns):
-- todoServer.js
-  - Support query params:
-    - GET /todos?sort=priority&order=desc
-  - Keep behavior consistent with existing sort conventions.
-
-### 4.6 Backward compatibility and defaults
-Outcome: Existing todos without priority continue to work and appear as Medium.
-- todoServer.js
-  - When reading stored todos missing priority, treat as "Medium" in responses (or backfill on read/write).
-  - On update, if priority is omitted, preserve existing priority rather than overwriting to default.
-- public/script.js
-  - If any todo lacks priority, display "Medium" and treat it as Medium for sorting/filtering.
+- Details modal UI shell -> index.html, public/styles.css
+- Open details from todo list card (button and/or card click) -> public/script.js
+- Fetch and render selected todo fields (title, description, completed, createdAt, updatedAt, dueDate if present) -> public/script.js
+- Close/back behavior returns to list without losing current filter/sort/search -> public/script.js
+- Not-found handling for invalid/non-existent todo id -> public/script.js, index.html
+- Long content layout safety (wrap + scroll) -> public/styles.css
+- Graceful rendering for missing optional fields (ex: dueDate) -> public/script.js
 
 ## 5. Implementation Sequence
-1. index.html
-   - Add create/edit priority select controls.
-   - Add priority filter control.
-   - Add priority sort control.
-2. public/styles.css
-   - Add priority badge styles and control layout styles.
-3. todoServer.js
-   - Add priority field with default "Medium" in todo model.
-   - Validate and persist priority on create/update.
-   - Ensure responses include priority.
-   - Add optional query params for filtering/sorting only if consistent with existing API design.
-4. public/script.js
-   - Send priority in create/update payloads.
-   - Render priority badge/label.
-   - Implement filtering and sorting logic (client-side unless server already supports it).
-   - Ensure consistent behavior with other existing filters/search and list refresh flows.
+1. Add modal markup to index.html
+   - Create a new modal similar to the existing edit/auth modals:
+     - Modal container with aria-hidden and role="dialog".
+     - Header with title "Todo details" and a close button.
+     - Body area containing:
+       - A details fields container (rows for each field).
+       - A not-found / error block (hidden by default).
+     - Footer with a "Back" button (same behavior as close).
+
+2. Add CSS styling in public/styles.css
+   - Reuse existing modal styles where possible.
+   - Ensure long text is safe:
+     - overflow-wrap: anywhere; word-break: break-word;
+     - Scrollable body region with max-height + overflow: auto.
+   - Style not-found state consistently (banner/text + return action spacing).
+
+3. Add details state + functions in public/script.js
+   - Add state:
+     - let activeTodoDetailsId = null;
+     - let lastFocusedElement = null;
+   - Add functions:
+     - openDetailsModal(todoId)
+       - Save last focused element.
+       - Show details modal and set loading skeleton/text in modal body.
+       - Fetch GET `${API_BASE}/todos/${todoId}` using fetchWithAuth.
+       - Handle responses:
+         - 200 -> renderTodoDetails(todo)
+         - 401 -> clearAuth(); showAuthModal(false)
+         - 404 -> renderTodoDetailsNotFound()
+         - other -> render inline error
+     - renderTodoDetails(todo)
+       - Render all existing stored fields:
+         - title, description, completed, createdAt, updatedAt
+         - include dueDate if present (optional)
+       - Format dates consistently via toLocaleString() / toLocaleDateString() for dueDate.
+       - If optional fields missing/empty, show '-' or omit the row.
+     - renderTodoDetailsNotFound()
+       - Show Not Found state with a return action button.
+     - closeDetailsModal()
+       - Hide modal, clear active id, restore focus to lastFocusedElement if still present.
+
+4. Wire entry points from the list in public/script.js
+   - In renderTodos(), add a "Details" button to each card.
+   - Clicking it calls openDetailsModal(element.id).
+   - Keep existing Edit/Delete/Toggle actions unchanged.
+
+5. Keyboard and outside-click behavior
+   - Escape closes details modal when open.
+   - Clicking on overlay closes details modal (optional) but must not close when clicking inside modal content.
+   - Important: public/script.js currently assigns window.onclick multiple times.
+     - Consolidate modal-close logic into a single window click handler or migrate to addEventListener with guarded checks for each modal.
 
 ## 6. QA Sequence
-Manual QA (browser):
-1. Create todo default priority
-   - Create a new todo without changing the priority control -> verify saved priority is Medium and displays as Medium.
-2. Create todo with each priority
-   - Create three todos: Low, Medium, High -> verify each displays correct label/badge.
-3. Edit priority
-   - Edit an existing todo and change priority -> verify it persists after refresh.
-4. Filter behavior
-   - Set filter to High -> verify only High todos are shown.
-   - Switch to Medium, Low, All -> verify list updates correctly each time.
-5. Sort behavior
-   - Apply "Priority: High -> Low" -> verify ordering High, then Medium, then Low.
-   - Apply "Priority: Low -> High" -> verify ordering Low, then Medium, then High.
-   - Verify deterministic secondary ordering for equal priorities (no random reshuffling on rerender).
-6. Interaction between filter and sort
-   - Apply filter High and sort both directions -> verify only High todos remain visible and any secondary sort is consistent.
-7. Backward compatibility
-   - With existing stored todos (or seeded data) missing priority -> verify they display as Medium and behave as Medium in sort/filter.
-8. Validation and error handling
-   - Attempt to send invalid priority (via devtools or crafted request) -> verify API returns 400 and UI does not break.
-9. Regression checks
-   - Verify existing todo CRUD, completion toggles, and any search/sort features still work.
+1. Manual UI smoke
+   - Login, verify todo list loads.
+   - Open details for an active todo and a completed todo.
+   - Verify all fields render and date formatting looks correct.
+
+2. Not-found and invalid id
+   - In browser console run openDetailsModal(999999) and verify Not Found state.
+   - Click return action and confirm user is back on list view.
+
+3. Long content
+   - Create a todo with a very long title/description.
+   - Open details and verify content is fully viewable (scroll) without breaking layout.
+
+4. Auth edge
+   - Logout or clear token, then attempt to open details.
+   - Verify 401 handling triggers login modal.
 
 ## 7. Risks / Mitigations
-- Risk: Existing stored todos lack priority and may render undefined or break sort/filter.
-  - Mitigation: Default to "Medium" in server responses and client rendering; preserve existing value on partial updates.
-- Risk: Sorting conflicts with existing sorting logic, causing confusing ordering changes.
-  - Mitigation: Provide an explicit "None" option to keep existing default; define stable secondary sort rules.
-- Risk: UI complexity increases with additional controls, impacting layout on small screens.
-  - Mitigation: Keep controls compact, align with existing form styles, and wrap responsively in CSS.
-- Risk: Inconsistent priority casing or values between client and server.
-  - Mitigation: Centralize allowed values list; validate strictly on server; normalize client inputs.
-- Risk: Server-side and client-side sorting/filtering diverge if both implemented.
-  - Mitigation: Prefer one approach; only add server query params if the app already uses server-side querying.
+- Risk: Conflicting modal close logic because window.onclick is assigned multiple times in public/script.js.
+  - Mitigation: Consolidate into one handler or use addEventListener and check event.target against each modal overlay.
+- Risk: Optional fields (dueDate) render as undefined or throw errors.
+  - Mitigation: Conditional rendering with placeholder '-' or omit the row.
+- Risk: Long text breaks the modal layout.
+  - Mitigation: CSS wrap rules and scrollable content container.
 
 ## 8. Acceptance Criteria (Gherkin) mapping
-- Given I am creating a todo, when I choose a priority, then the todo is saved with that priority
-  - index.html (priority select)
-  - public/script.js (include priority in create payload)
-  - todoServer.js (store/validate priority)
-- Given I view the todo list, when todos are displayed, then each todo shows its priority
-  - public/script.js (render priority)
-  - public/styles.css (priority badge styling)
-- Given I have todos with different priorities, when I sort by priority High -> Low, then High appears first, then Medium, then Low
-  - index.html (sort control)
-  - public/script.js (priority sort logic)
-- Given I have todos with different priorities, when I filter by priority High, then only High todos are shown
-  - index.html (filter control)
-  - public/script.js (priority filter logic)
-- Given there are existing todos without a priority, when I load the list, then those todos behave as Medium and do not break the UI
-  - todoServer.js (default/backward compatibility)
-  - public/script.js (fallback to Medium)
+- Open todo details view from a todo list item
+  - public/script.js: add Details entry point in renderTodos() -> openDetailsModal(id)
+- Details view displays all existing stored fields for the selected todo
+  - public/script.js: fetch GET /todos/:id and render fields; index.html provides the container
+- Close/back from details view returns user to the todo list
+  - public/script.js: closeDetailsModal() + focus restore; index.html back/close buttons
+- Invalid/non-existent todo shows Not Found state with return action
+  - public/script.js: handle 404 -> renderTodoDetailsNotFound(); index.html not-found block
+- Long todo content is fully viewable without breaking layout
+  - public/styles.css: wrap + scroll area for details modal
+- Missing/empty optional fields render gracefully (no errors, sensible placeholders/omissions)
+  - public/script.js: conditional rendering for optional fields (dueDate)
 
 ## 9. Handoff Summary
-- How to run: npm install -> npm start -> http://localhost:3000
-- Data contract:
-  - Todo object includes: priority: "Low" | "Medium" | "High"
-  - Create todo request may include priority; if missing -> defaults to "Medium"
-  - Update todo request may include priority; if missing -> priority is unchanged
-  - Invalid priority -> 400 with message indicating allowed values
-- Key files to review:
-  - index.html (priority create/edit controls, filter, sort)
-  - public/script.js (payload updates, rendering, filter/sort behavior)
-  - todoServer.js (priority persistence and validation, backward compatibility)
-  - public/styles.css (priority badge and control styling)
+- Adds a read-only Todo details modal reachable from each todo card.
+- Uses existing authenticated endpoint GET /todos/:id (no backend changes required).
+- Includes not-found and auth-expired handling, plus CSS protections for long content.
+- No production feature code is implemented in this phase; this is planning only.
