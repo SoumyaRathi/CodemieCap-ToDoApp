@@ -30,12 +30,16 @@
         <option value="all">All</option>
         <option value="active">Active</option>
         <option value="completed">Completed</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
       </select>
       <select id="sort-select">
         <option value="createdAt">Sort by Created</option>
         <option value="updatedAt">Sort by Updated</option>
         <option value="title">Sort by Title</option>
         <option value="dueDate">Sort by Due date</option>
+        <option value="priority">Sort by Priority</option>
       </select>
       <button id="clear-filters-btn" class="icon-btn" title="Clear Filters"><span class="material-icons">filter_alt_off</span></button>
     </section>
@@ -59,6 +63,14 @@
         <div class="input-field">
           <textarea id="edit-desc" placeholder=" " required rows="3"></textarea>
           <label for="edit-desc">Description</label>
+        </div>
+        <div class="input-field">
+          <select id="edit-priority" required>
+            <option value="Low">Low</option>
+            <option value="Medium" selected>Medium</option>
+            <option value="High">High</option>
+          </select>
+          <label for="edit-priority">Priority</label>
         </div>
         <div class="input-field input-field-date">
           <input type="date" id="edit-due-date" name="dueDate" />

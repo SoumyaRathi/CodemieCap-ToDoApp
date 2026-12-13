@@ -140,6 +140,18 @@ html, body {
   background: linear-gradient(90deg, #e0e0e0 0%, #fcb69f 100%);
   color: #888;
 }
+.priority-badge {
+  display: inline-block;
+  margin-top: 0.2em;
+  padding: 0.25em 0.75em;
+  border-radius: 999px;
+  font-size: 0.85em;
+  font-weight: 700;
+  border: 1.5px solid #e0e7ff;
+}
+.priority-badge.high { background: rgba(255, 99, 99, 0.18); color: #b42318; }
+.priority-badge.medium { background: rgba(251, 191, 36, 0.18); color: #92400e; }
+.priority-badge.low { background: rgba(34, 197, 94, 0.18); color: #166534; }
 .output #title {
   font-size: 1.18em;
   font-weight: 700;
@@ -280,7 +292,7 @@ html, body {
   flex-direction: column;
   padding: 18px 0 8px 0;
 }
-.input-field input[type="text"], .input-field input[type="password"], .input-field input[type="email"], .input-field input[type="date"], .input-field textarea {
+.input-field input[type="text"], .input-field input[type="password"], .input-field input[type="email"], .input-field input[type="date"], .input-field textarea, .input-field select {
   background: rgba(255,255,255,0.18);
   border: 1px solid #a1c4fd;
   border-radius: 10px;
@@ -293,13 +305,14 @@ html, body {
   transition: border 0.2s, box-shadow 0.2s, background 0.2s;
   resize: vertical;
 }
-.input-field input[type="text"]:focus, .input-field input[type="password"]:focus, .input-field input[type="email"]:focus, .input-field input[type="date"]:focus, .input-field textarea:focus {
+.input-field input[type="text"]:focus, .input-field input[type="password"]:focus, .input-field input[type="email"]:focus, .input-field input[type="date"]:focus, .input-field textarea:focus, .input-field select:focus {
   border: 1px solid #5b6ee1;
   background: rgba(255,255,255,0.32);
   box-shadow: 0 4px 16px 0 rgba(91,110,225,0.13);
 }
 /* Date inputs always show a value/format hint, so the label stays floated */
-.input-field input[type="date"] + label {
+.input-field input[type="date"] + label,
+.input-field select + label {
   top: -0.7em;
   left: 0.9em;
   font-size: 0.88em;
