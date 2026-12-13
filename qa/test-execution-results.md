@@ -125,4 +125,4 @@ New CAP-15 E2E tests (`tests/e2e/passwordReset.spec.js`):
 
 ## PR comment
 
-PR comment URL: (added after the comment was posted)
+PR comment URL: https://github.com/SoumyaRathi/CodemieCap-ToDoApp/pull/13#issuecomment-7673890055 (verified present on the PR after posting; it contains the counts above, tested commit SHAs, and "QA STATUS: PASS").
