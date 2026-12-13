@@ -130,4 +130,4 @@ Existing E2E suites (all passed): `dueDate.spec.js` (4), `rememberMe.spec.js` (9
 
 ## PR comment
 
-Posted on PR #12 after this report was pushed; the link is added below in a follow-up commit.
+https://github.com/SoumyaRathi/CodemieCap-ToDoApp/pull/12#issuecomment-7672561580 (posted after this report was first pushed in `43f7208`; this link was added in a follow-up commit that changes only this file).
